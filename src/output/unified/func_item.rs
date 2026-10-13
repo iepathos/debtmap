@@ -402,7 +402,7 @@ pub struct FunctionMetricsOutput {
     /// CRAP score (`cc² · (1 − cov)³ + cc`).
     ///
     /// Populated only when v4 metric fields are enabled for the export path and coverage
-    /// data was provided; legacy v3 JSON omits this field even when LCOV is present.
+    /// data was provided; omitted otherwise (legacy v3 JSON omits it even when LCOV is present).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crap: Option<f64>,
 }
