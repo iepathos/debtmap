@@ -1,3 +1,4 @@
+pub use crate::analyzers::syntax_tree::{children, function_length};
 use tree_sitter::Node;
 
 pub use crate::analyzers::syntax_tree::{children, function_length};
