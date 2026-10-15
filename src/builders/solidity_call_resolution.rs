@@ -7,12 +7,8 @@ use crate::core::ast::SolidityAst;
 use crate::core::{FunctionMetrics, Language};
 use crate::priority::CallGraph;
 use crate::priority::call_graph::{CallEdgeProvenance, CallType, FunctionId, ResolutionOutcome};
-<<<<<<< HEAD
-use foldhash::{HashMap, HashMapExt};
-=======
+use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
->>>>>>> ca873c12 (perf(solidity): Parse call graph sources once)
 use std::path::{Path, PathBuf};
 
 pub(super) fn add_resolved_calls(graph: &mut CallGraph, metrics: &[FunctionMetrics]) {
