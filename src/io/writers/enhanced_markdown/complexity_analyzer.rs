@@ -589,6 +589,7 @@ mod tests {
         use jiff::Timestamp;
 
         let results = AnalysisResults {
+            js_facts: Default::default(),
             project_path: PathBuf::from("test_project"),
             timestamp: Timestamp::now(),
             complexity: ComplexityResults {

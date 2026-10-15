@@ -134,6 +134,7 @@ mod tests {
         }];
 
         AnalysisResults {
+            js_facts: Default::default(),
             project_path: PathBuf::from("/test/project"),
             timestamp: Timestamp::now(),
             complexity: ComplexityReport {
