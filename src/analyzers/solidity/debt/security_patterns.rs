@@ -1,5 +1,6 @@
 //! Solidity-specific security and quality pattern detection.
 
+use crate::analyzers::syntax_tree::walk_nodes;
 use tree_sitter::Node;
 
 use crate::analyzers::solidity::parser::node_text;
