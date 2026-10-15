@@ -4,13 +4,9 @@ use crate::analyzers::solidity::calls::{SolidityCallKind, SolidityCallShape, ext
 use crate::analyzers::solidity::parser::{node_text, parse_source};
 use crate::analyzers::syntax_tree::walk_children;
 use crate::core::Language;
-<<<<<<< HEAD
-use foldhash::{HashMap, HashMapExt};
-=======
 use crate::core::ast::SolidityAst;
+use foldhash::{HashMap, HashMapExt};
 use rayon::prelude::*;
-use std::collections::HashMap;
->>>>>>> ca873c12 (perf(solidity): Parse call graph sources once)
 use std::path::{Path, PathBuf};
 use tree_sitter::Node;
 
