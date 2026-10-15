@@ -1,11 +1,11 @@
 //! EVM-relevant state and purity effect analysis for Solidity functions.
 
+use crate::analyzers::syntax_tree::walk_nodes;
 use foldhash::{HashMap, HashMapExt, HashSet};
 
 use tree_sitter::Node;
 
 use crate::analyzers::solidity::parser::node_text;
-use crate::analyzers::syntax_tree::walk_nodes;
 use crate::core::PurityLevel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -1,5 +1,6 @@
 //! NatSpec parsing and documentation quality checks for Solidity functions.
 
+use crate::analyzers::syntax_tree::walk_nodes;
 use foldhash::{HashMap, HashMapExt, HashSet};
 use std::path::Path;
 
@@ -8,7 +9,6 @@ use tree_sitter::Node;
 use crate::analyzers::solidity::parser::{node_line, node_text};
 pub use crate::analyzers::solidity::types::SolidityFunctionSignature as FunctionSignature;
 use crate::analyzers::solidity::types::SolidityFunctionSignatures;
-use crate::analyzers::syntax_tree::walk_nodes;
 use crate::core::ast::SolidityAst;
 use crate::core::{DebtItem, DebtType, FunctionMetrics, Priority};
 
