@@ -8,11 +8,11 @@ use super::blame_cache::{FileBlameCache, extract_authors_for_range};
 use super::function_level::{CommitInfo, FunctionHistory, calculate_function_history_with_authors};
 use super::git2_provider::{self, Git2Repository};
 use super::topics::TopicIndex;
+use crate::collections::DashMap;
 use crate::time_span;
 use anyhow::Result;
-use dashmap::DashMap;
+use foldhash::{HashMap, HashMapExt, HashSet};
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -86,7 +86,7 @@ impl BatchedFunctionGitHistory {
         let topics = topic_index(&scan);
         let content_reverts = (!scan.content_reverts.is_empty()).then_some(&scan.content_reverts);
 
-        let histories: DashMap<FunctionHistoryKey, FunctionHistory> = DashMap::new();
+        let histories: DashMap<FunctionHistoryKey, FunctionHistory> = DashMap::default();
         let processed_files = AtomicUsize::new(0);
         if let Some(cb) = progress_cb {
             cb(GitPreloadPhase::BlameFiles, 0, file_count);
