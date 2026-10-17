@@ -20,9 +20,9 @@ use crate::tui::app::StageStatus;
 use crate::utils::{analysis_helpers, language_parser};
 use crate::{analysis_utils, core::DebtItem};
 use anyhow::{Context, Result};
+use foldhash::{HashMap, HashMapExt};
 use jiff::Timestamp;
 use rayon::prelude::*;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::time_span;

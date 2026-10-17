@@ -24,10 +24,10 @@ pub(crate) mod timestamp;
 pub mod traits;
 pub mod types;
 
+use foldhash::HashMap;
 /// UTC instant used in analysis results, configuration and saved checkpoints.
 pub use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

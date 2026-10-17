@@ -1,6 +1,6 @@
 use debtmap::*;
+use foldhash::{HashMap, HashMapExt};
 use jiff::Timestamp;
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 #[test]

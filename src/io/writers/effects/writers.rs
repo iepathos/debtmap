@@ -191,8 +191,8 @@ mod tests {
         Priority, TechnicalDebtReport,
     };
     use crate::effects::run_effect;
+    use foldhash::{HashMap, HashMapExt};
     use jiff::Timestamp;
-    use std::collections::HashMap;
     use tempfile::TempDir;
 
     fn create_test_results() -> AnalysisResults {

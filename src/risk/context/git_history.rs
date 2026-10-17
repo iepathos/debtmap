@@ -1,7 +1,7 @@
 use super::{AnalysisTarget, Context, ContextDetails, ContextProvider};
+use crate::collections::DashMap;
 use crate::core::FunctionMetrics;
 use anyhow::Result;
-use dashmap::DashMap;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -84,7 +84,7 @@ impl GitHistoryProvider {
 
         Ok(Self {
             repo_root: canonical_repo_root,
-            cache: Arc::new(DashMap::new()),
+            cache: Arc::new(DashMap::default()),
             batched_history,
             batched_functions: None,
             blame_cache,

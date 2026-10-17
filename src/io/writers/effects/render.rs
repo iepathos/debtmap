@@ -86,8 +86,8 @@ mod tests {
     };
     use crate::env::AnalysisEnv;
     use crate::testkit::DebtmapTestEnv;
+    use foldhash::{HashMap, HashMapExt};
     use jiff::Timestamp;
-    use std::collections::HashMap;
     use std::path::{Path, PathBuf};
 
     fn create_test_results() -> AnalysisResults {

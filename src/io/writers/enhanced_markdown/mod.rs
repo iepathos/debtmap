@@ -331,8 +331,8 @@ mod tests {
         DebtType as CoreDebtType, DependencyReport, FunctionMetrics, Priority as CorePriority,
         TechnicalDebtReport,
     };
+    use foldhash::{HashMap, HashMapExt};
     use jiff::Timestamp;
-    use std::collections::HashMap;
     use std::io::Cursor;
     use std::path::PathBuf;
 
@@ -423,7 +423,7 @@ mod tests {
                 circular: vec![],
             },
             duplications: vec![],
-            file_contexts: std::collections::HashMap::new(),
+            file_contexts: foldhash::HashMap::new(),
         }
     }
 

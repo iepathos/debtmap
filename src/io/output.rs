@@ -138,8 +138,8 @@ mod tests {
         AnalysisResults, ComplexityReport, ComplexitySummary, DebtItem, DebtType, DependencyReport,
         FunctionMetrics, Priority, TechnicalDebtReport,
     };
+    use foldhash::{HashMap, HashMapExt};
     use jiff::Timestamp;
-    use std::collections::HashMap;
     use std::path::PathBuf;
 
     fn create_test_results() -> AnalysisResults {
