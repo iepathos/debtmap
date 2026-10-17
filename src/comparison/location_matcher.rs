@@ -1,4 +1,5 @@
 use anyhow::Result;
+use foldhash::HashMapExt;
 
 use crate::priority::{UnifiedAnalysis, UnifiedDebtItem};
 #[cfg(test)]
