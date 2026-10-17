@@ -324,6 +324,8 @@ mod tests {
             .map(|error| error.to_string())
             .collect();
         assert!(errors.is_empty(), "{errors:?}\n{value}");
+    }
+
     /// One LLM edit, dated `at`. The default churn window is 14 days.
     fn item_edited_by_llm_at(at: DateTime<Utc>) -> crate::priority::UnifiedDebtItem {
         use crate::priority::{
