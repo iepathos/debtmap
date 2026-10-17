@@ -1,3 +1,4 @@
+use foldhash::HashMapExt;
 pub mod call_resolution;
 pub mod debug;
 pub mod graph_builder;

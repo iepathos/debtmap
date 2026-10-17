@@ -5,6 +5,7 @@
 
 use super::types::TrendAnalysis;
 use crate::comparison::types::{ComparisonResult, TargetComparison};
+use foldhash::HashMapExt;
 
 use super::types::{ProjectSummary, TargetSummary, ValidationResult};
 #[cfg(test)]
