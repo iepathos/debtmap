@@ -829,7 +829,7 @@ checksum = "759826d540d3707afbe81a6bf65c19d99a57c83859d0b79679db04f0513c2a92"
 
 [[package]]
 name = "debtmap"
-version = "0.25.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "arboard",
