@@ -303,7 +303,9 @@ impl FunctionDebtItemOutput {
                 .contextual_risk
                 .as_ref()
                 .map(ContextualRiskImpactOutput::from_contextual_risk),
-            llm_editability: crate::llm::evaluator().map(|e| e.evaluate(item)),
+            llm_editability: include_v4_fields
+                .then(|| crate::llm::evaluator().map(|e| e.evaluate(item)))
+                .flatten(),
         }
     }
 }
