@@ -599,7 +599,8 @@
               "javascript",
               "typescript",
               "go",
-              "solidity"
+              "solidity",
+              "nix"
             ]
           },
           "uniqueItems": true
