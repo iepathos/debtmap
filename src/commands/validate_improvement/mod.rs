@@ -54,7 +54,9 @@ pub mod types;
 pub use types::{OutputFormat, ValidateImprovementConfig, ValidationResult};
 
 use anyhow::Result;
-use foldhash::{HashMap, HashMapExt};
+use foldhash::HashMap;
+#[cfg(test)]
+use foldhash::HashMapExt;
 
 use crate::comparison::types::ComparisonResult;
 

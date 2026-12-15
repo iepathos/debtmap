@@ -35,7 +35,7 @@ fn graphs_files(files: &[(&str, &str)]) -> Vec<CallGraph> {
         .collect();
     [
         direct,
-        build_call_graph_from_extracted(CallGraph::new(), &cached).0,
+        build_call_graph_from_extracted(CallGraph::new(), &cached, true, 0).0,
     ]
     .into_iter()
     .chain(source_builders::graphs(files))

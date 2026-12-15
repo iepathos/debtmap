@@ -6,7 +6,6 @@ use debtmap::analysis::call_graph::RustCallGraphBuilder;
 use debtmap::analyzers::rust_call_graph::extract_call_graph;
 use debtmap::extraction::{UnifiedFileExtractor, adapters};
 use debtmap::priority::call_graph::{CallGraph, FunctionId};
-use foldhash::HashMap;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -198,6 +197,8 @@ fn cached_enhancement_preserves_exact_trait_roles_and_framework_exclusions() {
         debtmap::builders::parallel_call_graph::build_call_graph_from_extracted(
             CallGraph::new(),
             &snapshots,
+            true,
+            0,
         );
     assert_eq!(graph.node_count(), count);
     let mut methods: Vec<_> = graph
@@ -242,6 +243,8 @@ fn cached_pointer_exclusions_use_canonical_definition_identities() {
         debtmap::builders::parallel_call_graph::build_call_graph_from_extracted(
             CallGraph::new(),
             &debtmap::collections::map_from([(path, extracted)]),
+            true,
+            0,
         );
     let handler = graph
         .get_all_functions()

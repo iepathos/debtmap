@@ -5,7 +5,9 @@
 
 use crate::core::FunctionMetrics;
 use crate::priority::call_graph::FunctionId;
-use foldhash::{HashSet, HashSetExt};
+use foldhash::HashSet;
+#[cfg(test)]
+use foldhash::HashSetExt;
 
 /// Filter out test functions from metrics (pure).
 ///

@@ -13,7 +13,6 @@ use debtmap::extraction::UnifiedFileExtractor;
 use debtmap::priority::{
     call_graph::FunctionId, unified_scorer::calculate_unified_priority_with_data_flow,
 };
-use foldhash::HashMap;
 use std::path::PathBuf;
 
 #[test]
@@ -31,6 +30,8 @@ fn actual_call_resolver_has_no_fabricated_external_effects_or_discount() {
     let (graph, _, _) = build_call_graph_from_extracted(
         build_initial_call_graph(&metrics),
         &debtmap::collections::map_from([(file, extracted)]),
+        true,
+        0,
     );
     let metrics = run_purity_propagation(&metrics, &graph);
     let data_flow = build_data_flow_graph(&metrics, &graph.clone().into(), None);

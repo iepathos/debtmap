@@ -5,7 +5,9 @@
 
 use crate::core::FunctionMetrics;
 use crate::priority::call_graph::{CallGraph, FunctionId};
-use foldhash::{HashSet, HashSetExt};
+use foldhash::HashSet;
+#[cfg(test)]
+use foldhash::HashSetExt;
 use std::path::Path;
 
 /// Build initial call graph from function metrics (pure).

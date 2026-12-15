@@ -2,7 +2,7 @@
 use debtmap::builders::parallel_call_graph::build_call_graph_from_extracted;
 use debtmap::extraction::{UnifiedFileExtractor, adapters::call_graph::build_call_graph};
 use debtmap::priority::{call_graph::CallGraph, parallel_call_graph::ParallelCallGraph};
-use std::{collections::HashMap, path::Path};
+use std::path::Path;
 
 fn graphs() -> [CallGraph; 2] {
     let source = "pub fn caller(a: Missing) { a.hit(); helper(); a.hit(); } fn helper() {}";
@@ -10,7 +10,7 @@ fn graphs() -> [CallGraph; 2] {
     data.rust_source = None;
     let files = debtmap::collections::map_from([(data.path.clone(), data)]);
     [
-        build_call_graph_from_extracted(CallGraph::new(), &files).0,
+        build_call_graph_from_extracted(CallGraph::new(), &files, true, 0).0,
         build_call_graph(&files),
     ]
 }

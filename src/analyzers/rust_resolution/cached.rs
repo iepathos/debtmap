@@ -15,21 +15,36 @@ pub(crate) use enhancement::EnhancedExtraction;
 pub(crate) fn extract(
     extracted: &HashMap<PathBuf, ExtractedFileData>,
 ) -> (CallGraph, HashSet<PathBuf>) {
-    let result = extract_with_enhancement(extracted);
+    let result = extract_with_enhancement(extracted, true, 0);
     (result.graph, result.available)
 }
 
+/// `parallel` is the unified-pipeline `--no-parallel` switch. `jobs` is the
+/// requested worker count; `0` means the current Rayon pool size.
 pub(crate) fn extract_with_enhancement(
     extracted: &HashMap<PathBuf, ExtractedFileData>,
+    parallel: bool,
+    jobs: usize,
 ) -> EnhancedExtraction {
     let mut builder = crate::analysis::call_graph::RustCallGraphBuilder::new();
+    let workers = if parallel {
+        if jobs == 0 {
+            rayon::current_num_threads()
+        } else {
+            jobs
+        }
+    } else {
+        1
+    };
     let (graph, available, enhancements) = super::workspace::extract_sources(
         &source_snapshots(extracted),
-        rayon::current_num_threads(),
+        workers,
+        builder.config(),
+        |_| {},
     );
-    enhancements
-        .into_iter()
-        .for_each(|facts| builder.apply_file_enhancements(facts));
+    for facts in enhancements {
+        builder.apply_file_enhancements(facts);
+    }
     let available = available.into_iter().collect();
     enhancement::finish(builder, remap_graph(graph, extracted), available)
 }
@@ -230,5 +245,17 @@ mod tests {
         );
         assert!(graph.nodes[&caller].roles.is_public_api);
         assert!(graph.uncertain_calls().next().is_none());
+    }
+
+    #[test]
+    fn no_parallel_resolves_on_one_worker() {
+        let source = "pub fn helper() {}\npub fn caller() { helper(); }\n";
+        let path = PathBuf::from("src/lib.rs");
+        let data = UnifiedFileExtractor::extract(&path, source).expect("fixture parses");
+        let extracted = crate::collections::map_from([(path, data)]);
+        let serial = extract_with_enhancement(&extracted, false, 8);
+        let parallel = extract_with_enhancement(&extracted, true, 0);
+        assert_eq!(serial.graph.node_count(), parallel.graph.node_count());
+        assert_eq!(serial.available, parallel.available);
     }
 }

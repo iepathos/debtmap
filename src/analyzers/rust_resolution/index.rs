@@ -18,7 +18,7 @@ mod syntax;
 mod workspace;
 mod workspace_membership;
 pub use syntax::{SignatureSyntax, TypeSyntax};
-pub(crate) use workspace::DeclarationCollector;
+pub(crate) use workspace::{DeclarationCollector, KnownPaths, share_known};
 #[path = "index/collect.rs"]
 mod collect;
 #[path = "index/expansion.rs"]
@@ -45,7 +45,7 @@ mod tests;
 mod values;
 
 use adjustments::*;
-use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
+use foldhash::{HashMap, HashMapExt, HashSet};
 use helpers::*;
 use matching::*;
 use std::path::{Path, PathBuf};
@@ -180,6 +180,10 @@ pub struct WorkspaceIndex {
     resolved_paths: ResolvedPaths,
     /// Reexport expansions shared by every file in one workspace.
     reexports: ReexportPaths,
+    /// Bytes of both memos charged against this index's budget.
+    reserved: AtomicUsize,
+    /// Bytes of `resolved_paths` included in `reserved`, so `finish` can release them.
+    resolved_reserved: AtomicUsize,
 }
 
 type ResolvedPaths = dashmap::DashMap<
@@ -198,32 +202,59 @@ type ReexportKey = (
 
 type ReexportPaths = dashmap::DashMap<ReexportKey, Vec<Vec<String>>, foldhash::fast::RandomState>;
 
-/// Megabytes of resolved Rust paths and reexport expansions retained per process.
+/// Megabytes of resolved Rust paths and reexport expansions retained per index.
 pub const DEFAULT_RESOLUTION_CACHE_MB: usize = 256;
 
 static RESOLUTION_BUDGET: AtomicUsize = AtomicUsize::new(DEFAULT_RESOLUTION_CACHE_MB << 20);
-static RESOLUTION_USED: AtomicUsize = AtomicUsize::new(0);
 
-/// Cap the Rust resolution memos. `0` recomputes every lookup.
+/// Cap each index's resolution memos. `0` recomputes every lookup.
+///
+/// The cap is process-wide. Bytes already reserved stay on the index that
+/// reserved them; dropping an index releases that index's reservation.
 pub fn set_resolution_cache_mb(megabytes: usize) {
     RESOLUTION_BUDGET.store(megabytes.saturating_mul(1 << 20), Ordering::Relaxed);
-    RESOLUTION_USED.store(0, Ordering::Relaxed);
 }
 
-pub(super) fn reserve_resolution_cache(bytes: usize) -> bool {
-    let budget = RESOLUTION_BUDGET.load(Ordering::Relaxed);
-    budget > 0
-        && RESOLUTION_USED
+impl WorkspaceIndex {
+    /// Charge `bytes` to this index. Another index in the same process has its own counter.
+    fn reserve_cache(&self, bytes: usize, resolved: bool) -> bool {
+        let budget = RESOLUTION_BUDGET.load(Ordering::Relaxed);
+        if budget == 0 {
+            return false;
+        }
+        let reserved = self
+            .reserved
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
                 let next = used.saturating_add(bytes);
                 (next <= budget).then_some(next)
             })
-            .is_ok()
+            .is_ok();
+        if reserved && resolved {
+            self.resolved_reserved.fetch_add(bytes, Ordering::Relaxed);
+        }
+        reserved
+    }
+
+    fn reserve_resolved(&self, bytes: usize) -> bool {
+        self.reserve_cache(bytes, true)
+    }
+
+    fn reserve_reexport(&self, bytes: usize) -> bool {
+        self.reserve_cache(bytes, false)
+    }
+
+    /// `resolved_paths` keys include the module context, which `finish` rebases.
+    /// Those memos are dropped and their bytes return to this index's budget.
+    /// Reexport keys are a workspace id plus the logical path, so they stay valid.
+    fn release_resolved(&self) {
+        let resolved = self.resolved_reserved.swap(0, Ordering::Relaxed);
+        self.reserved.fetch_sub(resolved, Ordering::Relaxed);
+    }
 }
 
 impl WorkspaceIndex {
     pub fn build(files: &[(PathBuf, syn::File)]) -> Self {
-        let known = files.iter().map(|(path, _)| path.clone()).collect();
+        let known = workspace::share_known(files.iter().map(|(path, _)| path.clone()));
         let mut collector = workspace::DeclarationCollector::new(known);
         collector.collect(files);
         collector.finish()

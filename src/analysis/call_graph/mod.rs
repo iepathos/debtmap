@@ -83,12 +83,29 @@ pub(crate) struct FileEnhancements {
 }
 
 impl FileEnhancements {
-    pub(crate) fn of(path: &Path, ast: &File) -> Self {
+    /// Facts for the analyses `config` enables. Disabled facts are not computed.
+    pub(crate) fn of(path: &Path, ast: &File, config: &AnalysisConfig) -> Self {
         Self {
-            traits: TraitRegistry::file_facts(path, ast),
-            pointers: FunctionPointerTracker::file_facts(path, ast),
-            patterns: FrameworkPatternDetector::new().file_facts(path, ast),
-            module: CrossModuleTracker::new().file_facts(path, ast),
+            traits: if config.enable_trait_analysis {
+                TraitRegistry::file_facts(path, ast)
+            } else {
+                trait_registry::visitor::TraitVisitorResult::default()
+            },
+            pointers: if config.enable_function_pointer_tracking {
+                FunctionPointerTracker::file_facts(path, ast)
+            } else {
+                FunctionPointerTracker::empty_facts(path)
+            },
+            patterns: if config.enable_framework_patterns {
+                FrameworkPatternDetector::new().file_facts(path, ast)
+            } else {
+                Vec::new()
+            },
+            module: if config.enable_cross_module_analysis {
+                CrossModuleTracker::new().file_facts(path, ast)
+            } else {
+                CrossModuleTracker::empty_facts(path)
+            },
         }
     }
 }
@@ -114,6 +131,10 @@ impl RustCallGraphBuilder {
                 cross_module_tracker: CrossModuleTracker::new(),
             },
         }
+    }
+
+    pub(crate) fn config(&self) -> &AnalysisConfig {
+        &self.config
     }
 
     /// Create a builder with custom configuration

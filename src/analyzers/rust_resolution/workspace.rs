@@ -7,9 +7,9 @@
 //! chunks. Results are merged in source order and match a single-threaded run.
 use super::{
     body::Body,
-    index::{DeclarationCollector, WorkspaceIndex},
+    index::{DeclarationCollector, KnownPaths, WorkspaceIndex, share_known},
 };
-use crate::analysis::call_graph::FileEnhancements;
+use crate::analysis::call_graph::{AnalysisConfig, FileEnhancements};
 use crate::priority::call_graph::CallGraph;
 use foldhash::{HashSet, HashSetExt};
 use std::{
@@ -37,11 +37,14 @@ type Declarations = (
 
 /// Capture declarations first; each body sees the same complete immutable index.
 /// Enhancement facts of the parsed files are returned in source order.
+/// `on_parsed` runs on the calling thread with the number of files just parsed.
 pub(crate) fn extract_sources(
     sources: &[Source],
     workers: usize,
+    config: &AnalysisConfig,
+    mut on_parsed: impl FnMut(usize),
 ) -> (CallGraph, HashSet<PathBuf>, Vec<FileEnhancements>) {
-    let known: HashSet<_> = sources.iter().map(|(file, _)| file.clone()).collect();
+    let known = share_known(sources.iter().map(|(file, _)| file.clone()));
     let parts = partitions(sources, workers.max(1));
     let budget = crate::core::parsing::parse_cache_bytes() / parts.len().max(1);
     let splits: Vec<_> = parts
@@ -53,20 +56,43 @@ pub(crate) fn extract_sources(
         })
         .collect();
     let queue = Queue::new(&splits);
+    let (events_tx, events_rx) = mpsc::channel();
     thread::scope(|scope| {
         let workers: Vec<_> = splits
             .iter()
-            .map(|split| Worker::spawn(scope, split, &queue, &known))
+            .enumerate()
+            .map(|(ordinal, split)| {
+                Worker::spawn(
+                    scope,
+                    ordinal,
+                    split,
+                    &queue,
+                    &known,
+                    config,
+                    events_tx.clone(),
+                )
+            })
             .collect();
-        let declarations = workers
-            .iter()
-            .filter_map(|worker| worker.declarations.recv().ok());
-        let (index, available, enhancements) = merge_declarations(&known, declarations);
+        drop(events_tx);
+        let mut incoming: Vec<Option<Declarations>> = (0..splits.len()).map(|_| None).collect();
+        while let Ok(event) = events_rx.recv() {
+            match event {
+                WorkerEvent::Parsed(count) => on_parsed(count),
+                WorkerEvent::Ready(ordinal, declarations) => {
+                    incoming[ordinal] = Some(*declarations);
+                }
+            }
+        }
+        let (index, available, enhancements) =
+            merge_declarations(Arc::clone(&known), incoming.into_iter().flatten());
         let index = Arc::new(index);
         for worker in &workers {
-            let _ = worker.index.send(Arc::clone(&index));
+            worker.send_index(Arc::clone(&index));
         }
-        let mut parts: Vec<_> = workers.into_iter().flat_map(Worker::join).collect();
+        let mut parts: Vec<_> = workers
+            .into_iter()
+            .flat_map(|worker| worker.join(&index, &queue))
+            .collect();
         parts.sort_by_key(|(start, _)| *start);
         let graph = parts
             .into_iter()
@@ -165,67 +191,140 @@ fn retained_from(files: &[Source], budget: usize) -> usize {
 /// Resolved graphs keyed by the source position of their first file.
 type Resolved = Vec<(usize, CallGraph)>;
 
-struct Worker<'scope> {
-    declarations: mpsc::Receiver<Declarations>,
-    index: mpsc::Sender<Arc<WorkspaceIndex>>,
-    handle: thread::ScopedJoinHandle<'scope, Resolved>,
+enum WorkerEvent {
+    Parsed(usize),
+    Ready(usize, Box<Declarations>),
+}
+
+/// Trees the body pass must visit on the thread that parsed them.
+struct Retained {
+    start: usize,
+    files: Vec<ParsedFile>,
+}
+
+enum Worker<'scope> {
+    Thread {
+        index: mpsc::Sender<Arc<WorkspaceIndex>>,
+        handle: thread::ScopedJoinHandle<'scope, Resolved>,
+    },
+    /// Spawn failed. Declarations were collected here; bodies run in `join`.
+    Inline { retained: Option<Retained> },
 }
 
 impl<'scope> Worker<'scope> {
     fn spawn<'env>(
         scope: &'scope thread::Scope<'scope, 'env>,
+        ordinal: usize,
         split: &'env Split<'env>,
         queue: &'env Queue<'env>,
-        known: &'env HashSet<PathBuf>,
+        known: &'env KnownPaths,
+        config: &'env AnalysisConfig,
+        events: mpsc::Sender<WorkerEvent>,
     ) -> Self {
-        let (declarations_tx, declarations) = mpsc::channel();
-        let (index, index_rx) = mpsc::channel();
-        let handle = thread::Builder::new()
+        let (index_tx, index_rx) = mpsc::channel();
+        let events_for_thread = events.clone();
+        match thread::Builder::new()
             .name("rust-resolution".into())
             .stack_size(WORKER_STACK_SIZE)
             .spawn_scoped(scope, move || {
-                resolve_partition(split, queue, known, declarations_tx, index_rx)
-            })
-            .expect("failed to spawn Rust resolution worker");
-        Self {
-            declarations,
-            index,
-            handle,
+                resolve_partition(
+                    ordinal,
+                    split,
+                    queue,
+                    known,
+                    config,
+                    events_for_thread,
+                    index_rx,
+                )
+            }) {
+            Ok(handle) => Self::Thread {
+                index: index_tx,
+                handle,
+            },
+            Err(error) => {
+                log::warn!("Rust resolution worker did not start ({error}); running inline");
+                // `index_rx` moved into the closure, which the compiler drops
+                // with the failed spawn. Collect on this thread instead.
+                Self::Inline {
+                    retained: Some(collect_retained(ordinal, split, known, config, &events)),
+                }
+            }
         }
     }
 
-    fn join(self) -> Resolved {
-        drop(self.index);
-        self.handle
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    fn send_index(&self, index: Arc<WorkspaceIndex>) {
+        if let Self::Thread { index: sender, .. } = self {
+            let _ = sender.send(index);
+        }
+    }
+
+    fn join(self, index: &WorkspaceIndex, queue: &Queue<'_>) -> Resolved {
+        match self {
+            Self::Thread {
+                index: sender,
+                handle,
+            } => {
+                drop(sender);
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            }
+            Self::Inline { retained } => {
+                let Some(retained) = retained else {
+                    return Vec::new();
+                };
+                resolve_bodies(index, (retained.start, retained.files), queue)
+            }
+        }
     }
 }
 
 fn resolve_partition(
+    ordinal: usize,
     split: &Split<'_>,
     queue: &Queue<'_>,
-    known: &HashSet<PathBuf>,
-    declarations: mpsc::Sender<Declarations>,
+    known: &KnownPaths,
+    config: &AnalysisConfig,
+    events: mpsc::Sender<WorkerEvent>,
     index: mpsc::Receiver<Arc<WorkspaceIndex>>,
 ) -> Resolved {
-    let (collected, retained) = collect_partition(split.reparsed, split.retained, known);
-    if declarations.send(collected).is_err() {
-        return Vec::new();
-    }
+    let retained = collect_retained(ordinal, split, known, config, &events);
+    // Drop the sender before waiting. The caller reads events until disconnect,
+    // then publishes the index this wait is blocked on.
+    drop(events);
     let Ok(index) = index.recv() else {
         return Vec::new();
     };
-    resolve_bodies(&index, (split.retained_start, retained), queue)
+    resolve_bodies(&index, (retained.start, retained.files), queue)
 }
 
-/// Parsed trees for `retained` stay alive on this thread for the body pass.
+/// Parsed trees for the retained suffix stay on this thread for the body pass.
+fn collect_retained(
+    ordinal: usize,
+    split: &Split<'_>,
+    known: &KnownPaths,
+    config: &AnalysisConfig,
+    events: &mpsc::Sender<WorkerEvent>,
+) -> Retained {
+    let (collected, files) =
+        collect_partition(split.reparsed, split.retained, known, config, |count| {
+            let _ = events.send(WorkerEvent::Parsed(count));
+        });
+    let _ = events.send(WorkerEvent::Ready(ordinal, Box::new(collected)));
+    Retained {
+        start: split.retained_start,
+        files,
+    }
+}
+
 fn collect_partition(
     reparsed: &[Source],
     retained: &[Source],
-    known: &HashSet<PathBuf>,
+    known: &KnownPaths,
+    config: &AnalysisConfig,
+    mut on_parsed: impl FnMut(usize),
 ) -> (Declarations, Vec<ParsedFile>) {
-    let mut collector = DeclarationCollector::new(known.clone());
+    let mut collector = DeclarationCollector::new(Arc::clone(known));
     let mut available = HashSet::new();
     let mut enhancements = Vec::new();
     let mut collect = |parsed: &[ParsedFile]| {
@@ -233,9 +332,10 @@ fn collect_partition(
         enhancements.extend(
             parsed
                 .iter()
-                .map(|(file, ast)| FileEnhancements::of(file, ast)),
+                .map(|(file, ast)| FileEnhancements::of(file, ast, config)),
         );
         collector.collect(parsed);
+        on_parsed(parsed.len());
     };
     for_each_parsed_batch(reparsed, &mut collect);
     let retained = parse_batch(retained);
@@ -275,12 +375,12 @@ fn take_resolutions(graph: &mut CallGraph) -> CallGraph {
 }
 
 fn merge_declarations(
-    known: &HashSet<PathBuf>,
+    known: KnownPaths,
     parts: impl Iterator<Item = Declarations>,
 ) -> (WorkspaceIndex, HashSet<PathBuf>, Vec<FileEnhancements>) {
     let (collector, available, enhancements) = parts.fold(
         (
-            DeclarationCollector::new(known.clone()),
+            DeclarationCollector::new(Arc::clone(&known)),
             HashSet::new(),
             Vec::new(),
         ),
@@ -410,7 +510,8 @@ mod tests {
         };
         let run = |threads, cache_mb| {
             crate::core::parsing::set_parse_cache_mb(cache_mb);
-            let graph = pool(threads).install(|| extract_sources(&files, threads).0);
+            let graph = pool(threads)
+                .install(|| extract_sources(&files, threads, &AnalysisConfig::default(), |_| {}).0);
             let mut nodes: Vec<_> = graph.get_all_functions().cloned().collect();
             nodes.sort();
             format!(

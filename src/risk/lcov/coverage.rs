@@ -3,7 +3,9 @@
 //! boundary rules when exact AST bounds are unavailable.
 
 use super::types::FunctionCoverage;
-use foldhash::{HashMap, HashMapExt};
+use foldhash::HashMap;
+#[cfg(test)]
+use foldhash::HashMapExt;
 
 /// Coverage data for a single function (intermediate result).
 ///

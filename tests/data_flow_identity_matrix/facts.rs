@@ -3,7 +3,7 @@ use debtmap::data_flow::{
     CfgAnalysisWithContext, DataFlowGraph, IoOperation, MutationInfo, PurityInfo,
 };
 use debtmap::priority::call_graph::FunctionId;
-use foldhash::{HashMap, HashSet, HashSetExt};
+use foldhash::{HashSet, HashSetExt};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Fact {

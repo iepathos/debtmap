@@ -118,7 +118,7 @@ fn all_builders_resolve_complete_workspaces_across_batch_boundaries() {
                 )
             })
             .collect();
-        let cached = build_call_graph_from_extracted(CallGraph::new(), &extracted).0;
+        let cached = build_call_graph_from_extracted(CallGraph::new(), &extracted, true, 0).0;
         check_edge(&cached, directory.path());
         let mut expected = None;
         for order in 0..3 {

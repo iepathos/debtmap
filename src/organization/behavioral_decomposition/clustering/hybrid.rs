@@ -10,7 +10,9 @@
 //! - Finds natural cohesion boundaries within behavioral categories
 //! - More accurate than either approach alone
 
-use foldhash::{HashMap, HashMapExt, HashSet};
+#[cfg(test)]
+use foldhash::HashMapExt;
+use foldhash::{HashMap, HashSet};
 
 use super::super::categorization::cluster_methods_by_behavior;
 use super::super::types::{BehaviorCategory, MethodCluster};

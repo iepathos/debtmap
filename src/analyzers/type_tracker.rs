@@ -650,11 +650,11 @@ mod tests {
         }
 
         // Test nested module path
-        let code = "foldhash::HashMap::new()";
+        let code = "std::collections::HashMap::new()";
         let expr: Expr = syn::parse_str(code).unwrap();
         if let Expr::Call(call) = expr {
             let path = TypeTracker::extract_function_path(&call.func);
-            assert_eq!(path, Some("foldhash::HashMap::new".to_string()));
+            assert_eq!(path, Some("std::collections::HashMap::new".to_string()));
         }
     }
 
@@ -1021,11 +1021,11 @@ mod tests {
     #[test]
     fn test_extract_type_from_expr_nested_constructor() {
         // Test nested module constructor
-        let expr: syn::Expr = syn::parse_str("foldhash::HashMap::new()").unwrap();
+        let expr: syn::Expr = syn::parse_str("std::collections::HashMap::new()").unwrap();
         let result = extract_type_from_expr(&expr);
         assert!(result.is_some());
         let resolved_type = result.unwrap();
-        assert_eq!(resolved_type.type_name, "foldhash::HashMap");
+        assert_eq!(resolved_type.type_name, "std::collections::HashMap");
         assert_eq!(resolved_type.source, TypeSource::Constructor);
     }
 

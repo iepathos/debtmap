@@ -25,7 +25,7 @@ fn graphs(files: &[(&str, &str)]) -> [CallGraph; 2] {
         .collect();
     [
         ast,
-        build_call_graph_from_extracted(CallGraph::new(), &extracted).0,
+        build_call_graph_from_extracted(CallGraph::new(), &extracted, true, 0).0,
     ]
 }
 

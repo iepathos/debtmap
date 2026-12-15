@@ -17,7 +17,9 @@ use crate::organization::god_object::{
 use crate::priority::file_metrics::FileDebtMetrics;
 use crate::risk::lcov::LcovData;
 use anyhow::Result;
-use foldhash::{HashMap, HashMapExt};
+use foldhash::HashMap;
+#[cfg(test)]
+use foldhash::HashMapExt;
 use std::path::Path;
 
 /// Helper struct for complexity calculation results

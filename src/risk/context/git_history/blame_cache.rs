@@ -27,7 +27,9 @@
 use super::git2_provider::Git2Repository;
 use crate::collections::DashMap;
 use anyhow::Result;
-use foldhash::{HashMap, HashMapExt, HashSet};
+#[cfg(test)]
+use foldhash::HashMapExt;
+use foldhash::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

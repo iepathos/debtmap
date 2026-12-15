@@ -476,7 +476,7 @@ impl CallGraph {
         let start = self.canonical_id(func_id);
         let mut visited = HashSet::new();
         let mut to_visit = std::collections::VecDeque::new();
-        to_visit.push_back((start, 0));
+        to_visit.push_back((start.clone(), 0));
 
         while let Some((current, depth)) = to_visit.pop_front() {
             if depth >= max_depth || !visited.insert(current.clone()) {
@@ -489,6 +489,9 @@ impl CallGraph {
             );
         }
 
+        // `start` is the canonical id. A fuzzy query can differ from it, so
+        // removing only `func_id` would leave the function in its own results.
+        visited.remove(&start);
         visited.remove(func_id);
         visited
     }
@@ -501,7 +504,7 @@ impl CallGraph {
         let start = self.canonical_id(func_id);
         let mut visited = HashSet::new();
         let mut to_visit = std::collections::VecDeque::new();
-        to_visit.push_back((start, 0));
+        to_visit.push_back((start.clone(), 0));
 
         while let Some((current, depth)) = to_visit.pop_front() {
             if !visited.insert(current.clone()) {
@@ -516,6 +519,7 @@ impl CallGraph {
             }
         }
 
+        visited.remove(&start);
         visited.remove(func_id);
         visited
     }

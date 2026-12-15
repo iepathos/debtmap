@@ -2,7 +2,9 @@
 //!
 //! Provides pure functions for calculating cluster cohesion metrics.
 
-use foldhash::{HashMap, HashMapExt};
+use foldhash::HashMap;
+#[cfg(test)]
+use foldhash::HashMapExt;
 
 /// Calculate cohesion metrics for a cluster.
 ///

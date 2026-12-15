@@ -20,6 +20,7 @@ use crate::output::unified::{
 };
 use crate::priority::GodObjectIndicators;
 use crate::risk::RiskInsight;
+#[cfg(test)]
 use foldhash::HashMapExt;
 use std::fmt::Write as FmtWrite;
 use std::io::Write;

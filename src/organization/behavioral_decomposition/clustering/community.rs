@@ -10,7 +10,9 @@
 //! - No side effects (no I/O, no logging)
 //! - Thread-safe
 
-use foldhash::{HashMap, HashMapExt};
+use foldhash::HashMap;
+#[cfg(test)]
+use foldhash::HashMapExt;
 
 use super::super::categorization::infer_cluster_category;
 use super::super::types::MethodCluster;

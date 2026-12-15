@@ -7,7 +7,6 @@ use debtmap::analyzers::rust_call_graph::extract_call_graph_multi_file;
 use debtmap::builders::parallel_call_graph::build_call_graph_from_extracted;
 use debtmap::extraction::UnifiedFileExtractor;
 use debtmap::priority::call_graph::{CallGraph, FunctionId};
-use foldhash::HashMap;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -27,7 +26,7 @@ fn graphs(source: &str) -> Vec<CallGraph> {
     [
         direct,
         enhancement.build().base_graph,
-        build_call_graph_from_extracted(CallGraph::new(), &extracted).0,
+        build_call_graph_from_extracted(CallGraph::new(), &extracted, true, 0).0,
     ]
     .into_iter()
     .chain(source_builders::graphs(&[("src/lib.rs", source)]))

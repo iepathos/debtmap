@@ -43,8 +43,8 @@ impl TypeNormalizer {
         aliases.insert("std::result::Result".into(), "Result".into());
         aliases.insert("std::option::Option".into(), "Option".into());
         aliases.insert("std::vec::Vec".into(), "Vec".into());
-        aliases.insert("foldhash::HashMap".into(), "HashMap".into());
-        aliases.insert("foldhash::HashSet".into(), "HashSet".into());
+        aliases.insert("std::collections::HashMap".into(), "HashMap".into());
+        aliases.insert("std::collections::HashSet".into(), "HashSet".into());
         aliases.insert("std::collections::BTreeMap".into(), "BTreeMap".into());
         aliases.insert("std::collections::BTreeSet".into(), "BTreeSet".into());
 
@@ -305,6 +305,24 @@ mod tests {
         assert_eq!(canonical.generics[0].base, "Option");
         assert_eq!(canonical.generics[0].generics[0].base, "Vec");
         assert_eq!(canonical.generics[0].generics[0].generics[0].base, "User");
+    }
+
+    #[test]
+    fn normalize_std_hash_collections() {
+        let normalizer = TypeNormalizer::new();
+        let map: syn::Type = syn::parse_str("std::collections::HashMap<K, V>").unwrap();
+        let set: syn::Type = syn::parse_str("std::collections::HashSet<T>").unwrap();
+
+        let map = normalizer.normalize(&map);
+        assert_eq!(map.base, "HashMap");
+        assert_eq!(map.generics.len(), 2);
+        assert_eq!(map.generics[0].base, "K");
+        assert_eq!(map.generics[1].base, "V");
+
+        let set = normalizer.normalize(&set);
+        assert_eq!(set.base, "HashSet");
+        assert_eq!(set.generics.len(), 1);
+        assert_eq!(set.generics[0].base, "T");
     }
 
     #[test]

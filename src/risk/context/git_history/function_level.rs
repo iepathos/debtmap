@@ -27,7 +27,9 @@ use super::git2_provider::{CommitStats, Git2Repository};
 use anyhow::Context as _;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
-use foldhash::{HashSet, HashSetExt};
+use foldhash::HashSet;
+#[cfg(test)]
+use foldhash::HashSetExt;
 use regex::Regex;
 use std::path::Path;
 #[cfg(test)]

@@ -4,7 +4,9 @@ use crate::core::{FunctionMetrics, Language};
 use crate::priority::call_graph::{CallGraph, FunctionId};
 use crate::priority::semantic_classifier::{FunctionRole, classify_function_role};
 use crate::priority::{DebtType, FunctionVisibility, TransitiveCoverage};
-use foldhash::{HashSet, HashSetExt};
+use foldhash::HashSet;
+#[cfg(test)]
+use foldhash::HashSetExt;
 
 // Configuration for untested function thresholds (spec 122)
 const UNTESTED_COMPLEXITY_THRESHOLD: u32 = 15;

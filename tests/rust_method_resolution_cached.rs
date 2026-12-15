@@ -3,7 +3,6 @@ use debtmap::analyzers::rust_call_graph::extract_call_graph;
 use debtmap::builders::parallel_call_graph::build_call_graph_from_extracted;
 use debtmap::extraction::{ExtractedFileData, UnifiedFileExtractor};
 use debtmap::priority::call_graph::CallGraph;
-use foldhash::HashMap;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -24,6 +23,8 @@ fn build(data: ExtractedFileData) -> CallGraph {
     build_call_graph_from_extracted(
         CallGraph::new(),
         &debtmap::collections::map_from([(data.path.clone(), data)]),
+        true,
+        0,
     )
     .0
 }

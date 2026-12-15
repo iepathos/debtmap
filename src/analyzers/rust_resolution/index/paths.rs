@@ -107,7 +107,7 @@ impl WorkspaceIndex {
             .iter()
             .flat_map(|path| self.expand_reexports(path, context, 0, namespace))
             .collect();
-        if reserve_resolution_cache(resolved_entry_bytes(path, context, &paths)) {
+        if self.reserve_resolved(resolved_entry_bytes(path, context, &paths)) {
             self.resolved_paths.insert(key, paths.clone());
         }
         paths
@@ -283,7 +283,7 @@ impl WorkspaceIndex {
         stack.push(path.to_vec());
         let walk = self.expand_step(path, context, depth, namespace, stack);
         stack.pop();
-        if walk.complete && reserve_resolution_cache(reexport_entry_bytes(path, &walk.paths)) {
+        if walk.complete && self.reserve_reexport(reexport_entry_bytes(path, &walk.paths)) {
             self.reexports.insert(key, walk.paths.clone());
         }
         walk
