@@ -193,7 +193,7 @@ fn reserve_canonical(cost: usize) -> bool {
     let budget = CANONICAL_BUDGET.load(AtomicOrdering::Relaxed);
     budget > 0
         && CANONICAL_USED
-            .fetch_update(AtomicOrdering::Relaxed, AtomicOrdering::Relaxed, |used| {
+            .try_update(AtomicOrdering::Relaxed, AtomicOrdering::Relaxed, |used| {
                 let next = used.saturating_add(cost);
                 (next <= budget).then_some(next)
             })
