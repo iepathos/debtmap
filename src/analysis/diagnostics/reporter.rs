@@ -4,7 +4,6 @@ use super::{
 };
 use crate::analysis::multi_pass::MultiPassResult;
 use serde_json;
-use serde_yaml;
 
 /// Diagnostic report generator
 pub struct DiagnosticReporter {
@@ -96,7 +95,7 @@ impl DiagnosticReporter {
     }
 
     fn format_yaml(&self, report: &DiagnosticReport) -> String {
-        serde_yaml::to_string(report)
+        serde_saphyr::to_string(report)
             .unwrap_or_else(|e| format!("Failed to serialize report to YAML: {}", e))
     }
 
@@ -391,6 +390,25 @@ mod tests {
 
         assert!(formatted.contains("\"raw_complexity\""));
         assert!(formatted.contains("\"normalized_complexity\""));
+    }
+
+    #[test]
+    fn test_format_yaml_round_trips_as_single_document() {
+        let reporter = DiagnosticReporter::new(OutputFormat::Yaml, DetailLevel::Summary);
+        let result = create_test_result();
+        let report = reporter.generate_report(&result);
+        let formatted = reporter.format_report(&report);
+
+        assert!(formatted.contains("raw_complexity"));
+        let parsed: crate::analysis::diagnostics::DiagnosticReport =
+            crate::io::yaml::from_single_document(&formatted)
+                .expect("diagnostic YAML should be one document");
+        assert_eq!(parsed.summary.raw_complexity, report.summary.raw_complexity);
+        assert_eq!(
+            parsed.summary.normalized_complexity,
+            report.summary.normalized_complexity
+        );
+        assert_eq!(parsed.summary.key_findings, report.summary.key_findings);
     }
 
     #[test]

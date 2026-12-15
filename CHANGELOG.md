@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **YAML uses serde-saphyr** - Diagnostic YAML is serialized with serde-saphyr instead of unmaintained `serde_yaml` / `unsafe-libyaml` (RUSTSEC-2024-0449). No `serde_yaml` or `serde_yml` dependency remains.
+  - User configuration is still TOML only (`.debtmap.toml`). Debtmap does not load user configuration from YAML.
+  - YAML that debtmap parses must be a single document. Duplicate mapping keys are rejected, matching serde_yaml's default, rather than keeping the first or last value. A multi-document stream is an error instead of silently reading the first document.
+  - Untyped YAML deserializes as `serde_json::Value`. serde-saphyr 1.3 has no `Value` enum, so the public API does not expose `serde_yaml::Value` or a `serde_yaml` error type. YAML sequences are JSON arrays (`as_array`).
+
 ## [0.24.1] - 2026-09-24
 
 ### Fixed
