@@ -99,8 +99,8 @@ impl TopicIndex {
 
 fn own_terms<'a>(
     index: &TopicIndex,
-    commits: impl IntoIterator<Item = (DateTime<Utc>, &'a str)>,
-) -> Vec<(DateTime<Utc>, &'a str, Terms)> {
+    commits: impl IntoIterator<Item = (Timestamp, &'a str)>,
+) -> Vec<(Timestamp, &'a str, Terms)> {
     commits
         .into_iter()
         .filter(|(date, _)| *date >= index.since)
@@ -113,7 +113,7 @@ fn own_terms<'a>(
 
 fn related_to(
     index: &TopicIndex,
-    own: &[(DateTime<Utc>, &str, Terms)],
+    own: &[(Timestamp, &str, Terms)],
     fix: &TopicFix,
     message: &str,
     fix_terms: &Terms,

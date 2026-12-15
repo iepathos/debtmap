@@ -12,6 +12,8 @@ pub mod activity;
 mod batched;
 pub mod batched_function;
 mod blame_cache;
+mod content_reverts;
+pub use content_reverts::ContentRevertOptions;
 mod function_level;
 pub mod git2_provider;
 mod stability;
