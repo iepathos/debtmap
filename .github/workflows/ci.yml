@@ -39,6 +39,7 @@ jobs:
     - name: Set up mbx build cache
       uses: jdx/mr-boxington-action@47ce49b32025d93a7a2f4570815afaa2b7092240 # v1.7.2
       with:
+        version: "2.1.0"
         cache-key: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ hashFiles('rust-toolchain.toml') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ hashFiles('rust-toolchain.toml') }}-
 
@@ -103,6 +104,7 @@ jobs:
     - name: Set up mbx build cache
       uses: jdx/mr-boxington-action@47ce49b32025d93a7a2f4570815afaa2b7092240 # v1.7.2
       with:
+        version: "2.1.0"
         cache-key: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ hashFiles('rust-toolchain.toml') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ hashFiles('rust-toolchain.toml') }}-
 
@@ -174,6 +176,7 @@ jobs:
     - name: Set up mbx build cache
       uses: jdx/mr-boxington-action@47ce49b32025d93a7a2f4570815afaa2b7092240 # v1.7.2
       with:
+        version: "2.1.0"
         cache-key: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ hashFiles('rust-toolchain.toml') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ hashFiles('rust-toolchain.toml') }}-
 
@@ -210,6 +213,7 @@ jobs:
     - name: Set up mbx build cache
       uses: jdx/mr-boxington-action@47ce49b32025d93a7a2f4570815afaa2b7092240 # v1.7.2
       with:
+        version: "2.1.0"
         cache-key: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ hashFiles('rust-toolchain.toml') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ hashFiles('rust-toolchain.toml') }}-
 
@@ -235,8 +239,10 @@ jobs:
     - name: Set up mbx build cache
       uses: jdx/mr-boxington-action@47ce49b32025d93a7a2f4570815afaa2b7092240 # v1.7.2
       with:
-        cache-key: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ runner.os }}-${{ runner.arch }}-mbx-ci-${{ github.job }}-
+        version: "2.1.0"
+        # `mbx +stable` names its compiler. An explicit cache-key ignores toolchain,
+        # so use the generated key, which follows `rustc +stable -vV`.
+        cache-key-suffix: ${{ github.job }}
         toolchain: stable
 
     - name: Generate minimal lockfile
