@@ -23,6 +23,8 @@ pub use project_analysis::analyze_project;
 
 /// Main entry point - orchestrates analysis (thin wrapper).
 pub fn handle_analyze(config: AnalyzeConfig) -> Result<()> {
+    // Before any LLM evaluation, so the churn window matches the receipt.
+    crate::llm::set_analysis_reference_time(config.reference_time);
     setup_analysis_environment(&config);
     let (results, unified, file_outcomes) = run_analysis_phases(&config)?;
     process_and_output_results(unified, &config, &results, &file_outcomes)

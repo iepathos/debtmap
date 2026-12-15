@@ -74,7 +74,9 @@ fn install_runtime_config(command: &Commands) -> Result<()> {
 
     let config = apply_llm_cli_flags(traced.into_config(), command);
     if matches!(command, Commands::Analyze { .. }) {
-        debtmap::llm::evaluator_for(&config)
+        // Validation only. Scoring uses AnalyzeConfig.reference_time, installed
+        // before the process-wide evaluator is built.
+        debtmap::llm::evaluator_for(&config, chrono::Utc::now())
             .map_err(|e| anyhow::anyhow!("Invalid LLM editability configuration: {e}"))?;
     }
     debtmap::config::install_config(config)

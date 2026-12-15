@@ -433,6 +433,8 @@ impl GitHistoryProvider {
             return Ok(None);
         };
 
+        // Includes the introduction commit. Repo-wide fix dates are not
+        // available here, so a fix burst is only reported for preloaded history.
         function_level::get_function_history_git2(
             repo,
             relative_path,

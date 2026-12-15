@@ -4,8 +4,9 @@
 //! - repeated LLM-co-authored edits (beyond the first),
 //! - fixes landing shortly after an LLM edit,
 //! - reverts of LLM edits (matched by hash, or landing shortly after one),
-//! - bursts of conventional `fix(scope):` commits for scopes this function's
-//!   recent commits used.
+//! - bursts of conventional fixes: `fix(scope):` commits for scopes this
+//!   function's recent commits used, and scope-less `fix:` commits grouped
+//!   by this function's file.
 //!
 //! Older LLM edits that were never reverted and that no fix or revert
 //! followed within the window are evidence the function is LLM-editable and
@@ -253,6 +254,7 @@ mod tests {
     use super::*;
     use crate::risk::context::git_history::activity::commit_fact;
     use std::collections::BTreeMap;
+    use std::sync::Arc;
 
     const CLAUDE: &str = "\n\nCo-authored-by: Claude <noreply@anthropic.com>";
 
@@ -403,8 +405,8 @@ mod tests {
     fn fix_bursts_in_a_recent_scope_count() {
         let activity = CommitActivity {
             commits: vec![days_ago(3, "feat(parser): tokens")],
-            scope_fixes: BTreeMap::from([("parser".to_string(), days(&[40, 5, 3, 1]))]),
-            file_fixes: days(&[2, 1]),
+            scope_fixes: BTreeMap::from([("parser".to_string(), Arc::new(days(&[40, 5, 3, 1])))]),
+            file_fixes: Arc::new(days(&[2, 1])),
         };
         let s = summarize(&activity, &matcher(), now(), 14);
         assert_eq!(
@@ -418,7 +420,7 @@ mod tests {
     fn scopeless_fix_bursts_count_per_file() {
         let activity = CommitActivity {
             commits: vec![days_ago(3, "feat: tokens")],
-            file_fixes: days(&[40, 5, 3, 1]),
+            file_fixes: Arc::new(days(&[40, 5, 3, 1])),
             ..Default::default()
         };
         let s = summarize(&activity, &matcher(), now(), 14);

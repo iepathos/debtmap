@@ -62,14 +62,28 @@ pub struct Evaluator {
     models: Vec<ModelProfile>,
     coverage_basis: CoverageBasis,
     agents: AgentMatcher,
-    /// Reference time for the churn window.
+    /// Reference time for the churn window. This is the analysis reference
+    /// time (Spec 214), not the instant the evaluator was first built.
     now: DateTime<Utc>,
+}
+
+/// Reference time installed for [`evaluator`], before that evaluator is built.
+static ANALYSIS_REFERENCE_TIME: OnceLock<DateTime<Utc>> = OnceLock::new();
+
+/// Pin the process-wide churn window to the analysis reference time.
+///
+/// The same instant is written into the analysis receipt and passed to
+/// git-history context. Call this before the first [`evaluator`] lookup;
+/// an evaluator that was already built keeps the time it was given.
+pub(crate) fn set_analysis_reference_time(now: DateTime<Utc>) {
+    let _ = ANALYSIS_REFERENCE_TIME.set(now);
 }
 
 impl Evaluator {
     pub fn new(
         config: &LlmEditabilityConfig,
         coverage_basis: CoverageBasis,
+        now: DateTime<Utc>,
     ) -> Result<Self, String> {
         config.validate()?;
         let registry = Registry::load(&config.profiles)?;
@@ -84,7 +98,7 @@ impl Evaluator {
             models,
             coverage_basis,
             agents: AgentMatcher::new(&config.churn)?,
-            now: Utc::now(),
+            now,
         })
     }
 
@@ -163,13 +177,16 @@ fn commit_activity(item: &UnifiedDebtItem) -> Option<&CommitActivity> {
 }
 
 /// Build the evaluator for a configuration, or `None` when the feature is disabled.
-pub fn evaluator_for(config: &crate::config::DebtmapConfig) -> Result<Option<Evaluator>, String> {
+pub fn evaluator_for(
+    config: &crate::config::DebtmapConfig,
+    now: DateTime<Utc>,
+) -> Result<Option<Evaluator>, String> {
     let basis = config.crap.clone().unwrap_or_default().coverage_source;
     config
         .llm_editability
         .as_ref()
         .filter(|llm| llm.enabled)
-        .map(|llm| Evaluator::new(llm, basis))
+        .map(|llm| Evaluator::new(llm, basis, now))
         .transpose()
 }
 
@@ -183,7 +200,16 @@ pub fn evaluator_for(config: &crate::config::DebtmapConfig) -> Result<Option<Eva
 pub fn evaluator() -> Result<Option<&'static Evaluator>, &'static str> {
     static EVALUATOR: OnceLock<Result<Option<Evaluator>, String>> = OnceLock::new();
     match EVALUATOR.get_or_init(|| {
-        let resolved = evaluator_for(crate::config::get_config());
+        let now = match ANALYSIS_REFERENCE_TIME.get() {
+            Some(now) => *now,
+            None => {
+                log::debug!(
+                    "LLM churn window uses the current time; analysis reference time was not set"
+                );
+                Utc::now()
+            }
+        };
+        let resolved = evaluator_for(crate::config::get_config(), now);
         if let Err(ref error) = resolved {
             log::warn!("LLM editability disabled: {error}");
         }
@@ -199,7 +225,12 @@ mod tests {
     use super::*;
 
     fn evaluator() -> Evaluator {
-        Evaluator::new(&LlmEditabilityConfig::default(), CoverageBasis::Direct).unwrap()
+        Evaluator::new(
+            &LlmEditabilityConfig::default(),
+            CoverageBasis::Direct,
+            Utc::now(),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -213,7 +244,7 @@ mod tests {
             models: vec!["no-such-model".to_string()],
             ..Default::default()
         };
-        assert!(Evaluator::new(&config, CoverageBasis::Direct).is_err());
+        assert!(Evaluator::new(&config, CoverageBasis::Direct, Utc::now()).is_err());
     }
 
     #[test]
@@ -222,7 +253,7 @@ mod tests {
             models: vec!["claude-sonnet-4-5".to_string(), "gpt-5-mini".to_string()],
             ..Default::default()
         };
-        let ids: Vec<_> = Evaluator::new(&config, CoverageBasis::Direct)
+        let ids: Vec<_> = Evaluator::new(&config, CoverageBasis::Direct, Utc::now())
             .unwrap()
             .models()
             .iter()
@@ -234,7 +265,7 @@ mod tests {
     #[test]
     fn disabled_config_has_no_evaluator() {
         let config = crate::config::DebtmapConfig::default();
-        assert!(evaluator_for(&config).unwrap().is_none());
+        assert!(evaluator_for(&config, Utc::now()).unwrap().is_none());
     }
 
     fn sample_features() -> EditabilityFeatures {
@@ -290,5 +321,143 @@ mod tests {
             .map(|error| error.to_string())
             .collect();
         assert!(errors.is_empty(), "{errors:?}\n{value}");
+    /// One LLM edit, dated `at`. The default churn window is 14 days.
+    fn item_edited_by_llm_at(at: DateTime<Utc>) -> crate::priority::UnifiedDebtItem {
+        use crate::priority::{
+            ActionableRecommendation, DebtType, FunctionRole, ImpactMetrics, UnifiedDebtItem,
+            UnifiedScore,
+        };
+        use crate::risk::context::git_history::activity::{CommitActivity, commit_fact};
+        use crate::risk::context::{Context, ContextDetails, ContextualRisk};
+
+        let activity = CommitActivity {
+            commits: vec![commit_fact(
+                "abc1234",
+                at,
+                "feat: add parser\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+            )],
+            ..Default::default()
+        };
+        UnifiedDebtItem {
+            location: crate::priority::Location {
+                file: "src/lib.rs".into(),
+                function: "parse".into(),
+                line: 1,
+            },
+            debt_type: DebtType::Complexity {
+                cyclomatic: 1,
+                cognitive: 1,
+            },
+            unified_score: UnifiedScore {
+                score_trace: Vec::new(),
+                complexity_factor: 0.0,
+                coverage_factor: 0.0,
+                dependency_factor: 0.0,
+                role_multiplier: 1.0,
+                final_score: 1.0,
+                base_score: None,
+                exponential_factor: None,
+                risk_boost: None,
+                pre_adjustment_score: None,
+                adjustment_applied: None,
+                purity_factor: None,
+                refactorability_factor: None,
+                pattern_factor: None,
+                debt_adjustment: None,
+                pre_normalization_score: None,
+                structural_multiplier: Some(1.0),
+                has_coverage_data: false,
+                contextual_risk_multiplier: None,
+                pre_contextual_score: None,
+                debt_type_multiplier: None,
+            },
+            function_role: FunctionRole::Unknown,
+            recommendation: ActionableRecommendation::default(),
+            expected_impact: ImpactMetrics {
+                coverage_improvement: 0.0,
+                lines_reduction: 0,
+                complexity_reduction: 0.0,
+                risk_reduction: 0.0,
+            },
+            transitive_coverage: None,
+            upstream_dependencies: 0,
+            downstream_dependencies: 0,
+            upstream_callers: Vec::new(),
+            downstream_callees: Vec::new(),
+            upstream_production_callers: Vec::new(),
+            upstream_test_callers: Vec::new(),
+            production_blast_radius: 0,
+            immediate_neighbor_count: None,
+            nesting_depth: 0,
+            function_length: 10,
+            cyclomatic_complexity: 1,
+            cognitive_complexity: 1,
+            entropy_analysis: None,
+            is_pure: Some(true),
+            purity_confidence: None,
+            purity_level: None,
+            god_object_indicators: None,
+            tier: None,
+            function_context: None,
+            context_confidence: None,
+            contextual_recommendation: None,
+            pattern_analysis: None,
+            file_context: None,
+            context_multiplier: None,
+            context_type: None,
+            language_specific: None,
+            detected_pattern: None,
+            contextual_risk: Some(ContextualRisk {
+                base_risk: 1.0,
+                contextual_risk: 1.0,
+                explanation: String::new(),
+                contexts: vec![Context {
+                    provider: "git_history".into(),
+                    weight: 1.0,
+                    contribution: 0.0,
+                    details: ContextDetails::Historical {
+                        change_frequency: 0.0,
+                        bug_density: 0.0,
+                        age_days: 0,
+                        author_count: 1,
+                        total_commits: 1,
+                        bug_fix_count: 0,
+                        activity,
+                    },
+                }],
+            }),
+            file_line_count: None,
+            responsibility_category: None,
+            error_swallowing_count: None,
+            error_swallowing_patterns: None,
+            context_suggestion: None,
+        }
+    }
+
+    #[test]
+    fn churn_window_follows_the_analysis_reference_time() {
+        let edited_at = DateTime::parse_from_rfc3339("2026-09-20T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let item = item_edited_by_llm_at(edited_at);
+        let at = |days: i64| {
+            Evaluator::new(
+                &LlmEditabilityConfig::default(),
+                CoverageBasis::Direct,
+                edited_at + chrono::Duration::days(days),
+            )
+            .unwrap()
+            .evaluate(&item)
+            .churn
+            .expect("function history present")
+        };
+
+        let during_window = at(5);
+        assert_eq!(during_window.llm_edits, 1);
+        assert_eq!(during_window.proven_llm_edits, 0);
+
+        let after_window = at(20);
+        assert_eq!(after_window.llm_edits, 0);
+        assert_eq!(after_window.proven_llm_edits, 1);
     }
 }

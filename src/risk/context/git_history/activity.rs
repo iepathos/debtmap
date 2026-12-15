@@ -10,6 +10,11 @@ use super::git2_provider::is_bug_fix_message;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+fn empty_fix_dates() -> Arc<Vec<DateTime<Utc>>> {
+    Arc::new(Vec::new())
+}
 
 /// One commit that touched a function.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -28,14 +33,28 @@ pub struct CommitFact {
 
 /// Commits that touched a function, oldest first, plus repo-wide fix dates
 /// for the conventional-commit scopes those commits used.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+///
+/// `summarize` only reads dates inside the churn window. The date lists are
+/// shared (`Arc`) across every function that uses a scope or a file, instead
+/// of copied into each history.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CommitActivity {
     pub commits: Vec<CommitFact>,
-    pub scope_fixes: BTreeMap<String, Vec<DateTime<Utc>>>,
+    pub scope_fixes: BTreeMap<String, Arc<Vec<DateTime<Utc>>>>,
     /// Repo-wide dates of scope-less conventional fixes (`fix: ...`) that
     /// touched this function's file, oldest first.
-    #[serde(default)]
-    pub file_fixes: Vec<DateTime<Utc>>,
+    #[serde(default = "empty_fix_dates")]
+    pub file_fixes: Arc<Vec<DateTime<Utc>>>,
+}
+
+impl Default for CommitActivity {
+    fn default() -> Self {
+        Self {
+            commits: Vec::new(),
+            scope_fixes: BTreeMap::new(),
+            file_fixes: empty_fix_dates(),
+        }
+    }
 }
 
 impl CommitActivity {

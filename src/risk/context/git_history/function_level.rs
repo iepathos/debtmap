@@ -199,6 +199,10 @@ pub fn modification_search_regex(function_name: &str) -> Result<Regex> {
 }
 
 /// Get function history using git2 (equivalent to subprocess pickaxe search).
+///
+/// The introduction commit is included in `activity`. Repo-wide
+/// `scope_fixes` and `file_fixes` are attached only by the batched scan,
+/// so fix-burst counts stay zero on this fallback.
 pub fn get_function_history_git2(
     repo: &Git2Repository,
     file_path: &Path,
@@ -225,10 +229,12 @@ pub fn get_function_history_git2(
     let modification_commits = commit_stats_to_commit_info(&modification_stats);
     let (start, end) = line_range;
     let blame_authors = blame_cache.get_authors(file_path, start, end)?;
+    let intro_message = repo.commit_message(intro_oid)?;
 
     Ok(calculate_function_history_with_authors(
         Some(intro_oid.to_string()),
         Some(intro_date),
+        Some(&intro_message),
         &modification_commits,
         blame_authors,
     ))
@@ -283,26 +289,44 @@ pub(crate) fn get_function_history_subprocess(
     // Use cached blame lookup (1 git call per file instead of N per function)
     let (start, end) = line_range;
     let blame_authors = blame_cache.get_authors(file_path, start, end)?;
+    let intro_message = get_commit_message(repo_root, intro)?;
 
     // Pure: Calculate history from parsed data
     Ok(calculate_function_history_with_authors(
         intro_commit,
         intro_date,
+        intro_message.as_deref(),
         &modification_commits,
         blame_authors,
     ))
 }
 
-/// Calculate function history from parsed commits with explicit authors
+/// Calculate function history from parsed commits with explicit authors.
 ///
-/// Pure function - aggregates commit data into history
+/// Pure function. When the introduction hash, date and message are all
+/// present, that commit is the first activity fact, on both the batched
+/// scan and the per-function fallback.
 pub fn calculate_function_history_with_authors(
     introduction_commit: Option<String>,
     introduction_date: Option<DateTime<Utc>>,
+    introduction_message: Option<&str>,
     modification_commits: &[CommitInfo],
     authors: HashSet<String>,
 ) -> FunctionHistory {
     let bug_fixes = filter_bug_fix_commits(modification_commits);
+    let mut commits = Vec::new();
+    if let (Some(hash), Some(date), Some(message)) = (
+        introduction_commit.as_deref(),
+        introduction_date,
+        introduction_message,
+    ) {
+        commits.push(commit_fact(hash, date, message));
+    }
+    commits.extend(
+        modification_commits
+            .iter()
+            .filter_map(|c| Some(commit_fact(&c.hash, c.date?, &c.message))),
+    );
 
     FunctionHistory {
         introduction_commit,
@@ -312,10 +336,7 @@ pub fn calculate_function_history_with_authors(
         last_modified: modification_commits.iter().filter_map(|c| c.date).max(),
         introduced: introduction_date,
         activity: CommitActivity {
-            commits: modification_commits
-                .iter()
-                .filter_map(|c| Some(commit_fact(&c.hash, c.date?, &c.message)))
-                .collect(),
+            commits,
             ..Default::default()
         },
     }
@@ -401,6 +422,22 @@ fn get_commit_date(repo_root: &Path, commit_hash: &str) -> Result<Option<DateTim
         }
     }
 
+    Ok(None)
+}
+
+/// Full message of one commit, without the trailing newline git appends.
+#[cfg(test)]
+fn get_commit_message(repo_root: &Path, commit_hash: &str) -> Result<Option<String>> {
+    let output = Command::new("git")
+        .args(["log", "-1", "--format=%B", commit_hash])
+        .current_dir(repo_root)
+        .output()
+        .context("Failed to get commit message")?;
+
+    if output.status.success() {
+        let message = String::from_utf8_lossy(&output.stdout);
+        return Ok(Some(message.trim_end_matches(['\n', '\r']).to_string()));
+    }
     Ok(None)
 }
 
@@ -618,11 +655,20 @@ more garbage"#;
         let history = calculate_function_history_with_authors(
             Some("intro123".to_string()),
             Some(introduced),
+            Some("feat: introduce\n\nCo-authored-by: Claude <noreply@anthropic.com>"),
             &commits,
             blame_authors,
         );
 
         assert_eq!(history.introduction_commit, Some("intro123".to_string()));
+        assert_eq!(history.activity.commits.len(), 4);
+        assert_eq!(history.activity.commits[0].hash, "intro123");
+        assert!(
+            history.activity.commits[0]
+                .agent_marks
+                .iter()
+                .any(|mark| mark.contains("anthropic"))
+        );
         assert_eq!(history.total_commits, 3);
         assert_eq!(history.bug_fix_count, 2);
         // Authors come from git blame, not commits

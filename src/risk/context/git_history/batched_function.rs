@@ -4,7 +4,6 @@
 //! introductions and `-G` modifications, matching `git log` semantics
 //! without per-function subprocess fan-out.
 
-use super::activity::commit_fact;
 use super::blame_cache::{FileBlameCache, extract_authors_for_range};
 use super::function_level::{CommitInfo, FunctionHistory, calculate_function_history_with_authors};
 use super::git2_provider::{self, Git2Repository};
@@ -14,6 +13,7 @@ use dashmap::DashMap;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
@@ -116,10 +116,10 @@ impl BatchedFunctionGitHistory {
                     calculate_function_history_with_authors(
                         record.introduction_oid.map(|o| o.to_string()),
                         record.introduction_date,
+                        record.introduction_message.as_deref(),
                         &modification_commits,
                         blame_authors,
                     ),
-                    record,
                     &scan,
                     file,
                 );
@@ -189,29 +189,31 @@ impl BatchedFunctionGitHistory {
     }
 }
 
-/// Adds the introduction commit, the repo-wide fix dates of the
-/// conventional-commit scopes this function's commits used, and the
-/// scope-less fix dates of its file.
+/// Shares the repo-wide fix dates of the conventional-commit scopes this
+/// function's commits used, and the scope-less fix dates of its file.
+///
+/// The date lists stay in one `Arc` per scope and per file. `summarize`
+/// ignores dates outside the churn window, so a later reference time still
+/// sees them. The introduction commit is already recorded by
+/// [`calculate_function_history_with_authors`].
 fn with_activity_context(
     mut history: FunctionHistory,
-    record: &git2_provider::FileFunctionRecord,
     scan: &git2_provider::RepoHistoryScan,
     file: &Path,
 ) -> FunctionHistory {
-    if let (Some(oid), Some(date), Some(message)) = (
-        record.introduction_oid,
-        record.introduction_date,
-        &record.introduction_message,
-    ) {
-        let intro = commit_fact(&oid.to_string(), date, message);
-        history.activity.commits.insert(0, intro);
-    }
-    history.activity.scope_fixes = history
-        .activity
-        .scopes()
-        .filter_map(|s| Some((s.to_string(), scan.scope_fixes.get(s)?.clone())))
+    let scopes: Vec<String> = history.activity.scopes().map(str::to_string).collect();
+    history.activity.scope_fixes = scopes
+        .into_iter()
+        .filter_map(|scope| {
+            let dates = Arc::clone(scan.scope_fixes.get(&scope)?);
+            Some((scope, dates))
+        })
         .collect();
-    history.activity.file_fixes = scan.file_fixes.get(file).cloned().unwrap_or_default();
+    history.activity.file_fixes = scan
+        .file_fixes
+        .get(file)
+        .map(Arc::clone)
+        .unwrap_or_else(|| Arc::new(Vec::new()));
     history
 }
 
