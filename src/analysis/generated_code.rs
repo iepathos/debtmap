@@ -16,7 +16,10 @@ pub fn is_generated_or_vendor(path: &Path, language: Language, source: &str) -> 
                 || file_ends_with(path, ".min.js")
                 || file_ends_with(path, ".min.mjs")
         }
-        Language::Nix => common_generated(path, source),
+        Language::Nix => {
+            common_generated(path, source)
+                || crate::analyzers::nix::generated::is_generated_nix(path, source)
+        }
         Language::Unknown => false,
     }
 }
@@ -74,6 +77,9 @@ mod tests {
                 Language::Solidity,
                 "// Generated. DO NOT EDIT\npragma solidity 0.8.20;",
             ),
+            ("pkgs/Cargo.nix", Language::Nix, "{}"),
+            ("node-packages.nix", Language::Nix, "{}"),
+            ("node-env.nix", Language::Nix, "{}"),
         ];
         for (path, language, source) in fixtures {
             assert!(is_generated_or_vendor(Path::new(path), language, source));

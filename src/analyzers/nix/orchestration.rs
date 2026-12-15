@@ -7,10 +7,6 @@ use crate::config::GeneratedCodeMode;
 use crate::core::FileMetrics;
 use crate::core::ast::NixAst;
 
-pub fn analyze_nix_file(ast: &NixAst, threshold: u32) -> FileMetrics {
-    analyze_nix_file_with_mode(ast, threshold, GeneratedCodeMode::SuppressDebt)
-}
-
 pub fn analyze_nix_file_with_mode(
     ast: &NixAst,
     threshold: u32,
