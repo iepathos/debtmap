@@ -34,6 +34,7 @@ pub fn language_key(language: Language) -> &'static str {
         Language::TypeScript => "typescript",
         Language::Go => "go",
         Language::Solidity => "solidity",
+        Language::Nix => "nix",
         Language::Unknown => DEFAULT_KEY,
     }
 }
