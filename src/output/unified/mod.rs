@@ -106,14 +106,16 @@ fn convert_items(
     items: &crate::collections::Vector<crate::priority::DebtItem>,
     include_scoring_details: bool,
     call_graph: &crate::priority::CallGraph,
+    include_v4_fields: bool,
 ) -> Vec<UnifiedDebtItemOutput> {
     items
         .iter()
         .map(|item| {
-            let output = UnifiedDebtItemOutput::from_debt_item_with_call_graph(
+            let output = UnifiedDebtItemOutput::from_debt_item_with_options(
                 item,
                 include_scoring_details,
                 Some(call_graph),
+                include_v4_fields,
             );
             output.assert_invariants();
             output
@@ -262,8 +264,31 @@ pub fn convert_to_unified_format(
     analysis: &crate::priority::UnifiedAnalysis,
     include_scoring_details: bool,
 ) -> UnifiedOutput {
+    convert_analysis(analysis, include_scoring_details, false)
+}
+
+/// Like [`convert_to_unified_format`] but includes v4-only metric fields (for example CRAP).
+///
+/// Used by LLM markdown and other non-JSON outputs that are not bound to the v3 schema.
+pub fn convert_to_unified_format_with_v4_metrics(
+    analysis: &crate::priority::UnifiedAnalysis,
+    include_scoring_details: bool,
+) -> UnifiedOutput {
+    convert_analysis(analysis, include_scoring_details, true)
+}
+
+fn convert_analysis(
+    analysis: &crate::priority::UnifiedAnalysis,
+    include_scoring_details: bool,
+    include_v4_fields: bool,
+) -> UnifiedOutput {
     let all_items = collect_all_items(analysis);
-    let unified_items = convert_items(&all_items, include_scoring_details, &analysis.call_graph);
+    let unified_items = convert_items(
+        &all_items,
+        include_scoring_details,
+        &analysis.call_graph,
+        include_v4_fields,
+    );
     let deduplicated = deduplicate_items(unified_items);
     let sorted_items = sort_by_score_descending(deduplicated);
     build_unified_output(sorted_items, analysis.total_lines_of_code, None)
@@ -275,7 +300,7 @@ pub fn convert_to_unified_format_with_receipt(
     include_scoring_details: bool,
     receipt: AnalysisReceipt,
 ) -> UnifiedOutput {
-    let mut output = convert_to_unified_format(analysis, include_scoring_details);
+    let mut output = convert_analysis(analysis, include_scoring_details, true);
     output.format_version = UNIFIED_FORMAT_VERSION.to_string();
     output.metadata.project_root = receipt.analysis_target.clone();
     finding_id::assign_finding_ids(&mut output.items, receipt.analysis_target.as_deref());
@@ -615,5 +640,27 @@ mod dampening_tests {
             12.0, // 15 * 0.8
             "dampened_cyclomatic should be cyclomatic * dampening_factor"
         );
+    }
+
+    #[test]
+    fn include_v4_fields_controls_crap_metric() {
+        use crate::output::unified::func_item::FunctionDebtItemOutput;
+        use crate::priority::TransitiveCoverage;
+        use crate::risk::crap::crap_score;
+
+        let mut item = create_test_item_with_complexity(10, 5, 1.0);
+        item.transitive_coverage = Some(TransitiveCoverage {
+            direct: 0.5,
+            transitive: 0.8,
+            propagated_from: vec![],
+            uncovered_lines: vec![11],
+        });
+        item.unified_score.has_coverage_data = true;
+
+        let legacy = FunctionDebtItemOutput::from_function_item_with_v4(&item, false, false);
+        assert!(legacy.metrics.crap.is_none());
+
+        let v4 = FunctionDebtItemOutput::from_function_item_with_v4(&item, false, true);
+        assert_eq!(v4.metrics.crap, Some(round_score(crap_score(10, 0.5))));
     }
 }

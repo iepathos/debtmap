@@ -11,7 +11,7 @@
 
 use crate::io::writers::llm_markdown::format;
 use crate::output::unified::{
-    FunctionDebtItemOutput, Priority, UnifiedOutput, convert_to_unified_format,
+    FunctionDebtItemOutput, Priority, UnifiedOutput, convert_to_unified_format_with_v4_metrics,
 };
 use crate::priority::UnifiedAnalysis;
 use crate::tui::results::detail_pages::overview::format_debt_type_name;
@@ -138,8 +138,9 @@ pub fn output_llm_markdown_with_format_and_receipt(
     include_scoring_details: bool,
     receipt: Option<&crate::output::unified::AnalysisReceipt>,
 ) -> Result<()> {
-    // Convert to unified format (same as JSON for consistency)
-    let unified_output = convert_to_unified_format(analysis, include_scoring_details);
+    // Include v4 metric fields (CRAP, etc.); markdown is not constrained to the v3 JSON schema.
+    let unified_output =
+        convert_to_unified_format_with_v4_metrics(analysis, include_scoring_details);
 
     // Apply filtering and grouping
     let (groups, filtered_output) = apply_filters_and_group(unified_output, top, tail);
