@@ -901,19 +901,37 @@ Install the git hook after editing the config:
 pre-commit install
 ```
 
-Alternatively, use a raw git hook that calls an already-installed binary:
+Alternatively, install the raw git hook from `hooks/pre-commit`. It calls a `debtmap` binary already on `PATH` and differs from the pre-commit hooks above in three ways:
+
+- **Fails closed.** If `debtmap` is not on `PATH`, it prints `debtmap is not installed or not on PATH` and exits 1. The commit is blocked, not skipped with a warning.
+- **Forwards the exit code.** It `exec`s `debtmap validate . -v`, so git sees debtmap's status rather than a rewritten `1`.
+- **Skips merge and rebase commits.** If `MERGE_HEAD` or `REBASE_HEAD` exists, the hook exits 0 without running debtmap. Git still invokes `pre-commit` for the commit that finishes a conflicted merge or a rebase, and that commit should record the integration rather than be blocked on debt thresholds.
+
+The pre-commit framework hooks do not skip those states. pre-commit runs `debtmap validate .` directly, and a missing `debtmap` or a non-zero status fails the commit.
 
 ```bash
 # .git/hooks/pre-commit
-#!/bin/bash
-echo "Running debtmap validation..."
-if debtmap validate . -v; then
-    echo "✅ Validation passed"
+#!/bin/sh
+# Raw git pre-commit hook for a debtmap binary already on PATH.
+#
+# Fails closed: a missing debtmap prints an error and exits 1. The commit
+# is blocked rather than skipped with a warning.
+# Forwards status: exec replaces this shell, so git sees debtmap's exit code.
+# Skips merge and rebase: git still runs pre-commit for the commit that
+# finishes a conflicted merge or a rebase. Those commits should record the
+# integration, not be blocked on debt thresholds.
+
+if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 \
+    || git rev-parse -q --verify REBASE_HEAD >/dev/null 2>&1; then
     exit 0
-else
-    echo "❌ Validation failed - commit blocked"
+fi
+
+if ! command -v debtmap >/dev/null 2>&1; then
+    echo "debtmap pre-commit: debtmap is not installed or not on PATH" >&2
     exit 1
 fi
+
+exec debtmap validate . -v
 ```
 
 Make it executable:

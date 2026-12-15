@@ -186,6 +186,8 @@ repos:
 
 This runs `debtmap validate .` using the version pinned by `rev`. Configure thresholds in `.debtmap.toml` (`debtmap init`). The first install compiles Debtmap from source and needs a Rust toolchain. On Windows that build also needs Perl, because it vendors OpenSSL. Use `debtmap-system` when Perl is not installed.
 
+`debtmap-system` fails the commit if `debtmap` is not on `PATH`. It does not warn and continue. A non-zero status from `debtmap validate` fails the commit. pre-commit still runs these hooks for a commit that finishes a merge or rebase. The raw hook in the validation-gates guide (`hooks/pre-commit`) skips those states, exits 1 when `debtmap` is missing, and forwards debtmap's exit code.
+
 To use a `debtmap` binary already on your `PATH` instead of compiling from the pinned revision:
 
 ```yaml
