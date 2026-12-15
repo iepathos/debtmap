@@ -57,6 +57,7 @@ fn candidates_for(parent: &str) -> &'static [&'static str] {
             LANGUAGE_FEATURE_KEYS
         }
         "languages.go" => GO_KEYS,
+        "languages.nix" => NIX_KEYS,
         "languages.solidity" => SOLIDITY_KEYS,
         "languages.solidity.security" => SOLIDITY_SECURITY_KEYS,
         "output" => OUTPUT_KEYS,
@@ -149,6 +150,7 @@ const LANGUAGE_KEYS: &[&str] = &[
     "enabled",
     "go",
     "javascript",
+    "nix",
     "python",
     "rust",
     "solidity",
@@ -160,6 +162,12 @@ const LANGUAGE_FEATURE_KEYS: &[&str] = &[
     "detect_duplication",
 ];
 pub(super) const GO_KEYS: &[&str] = &[
+    "detect_complexity",
+    "detect_dead_code",
+    "detect_duplication",
+    "generated_code",
+];
+pub(super) const NIX_KEYS: &[&str] = &[
     "detect_complexity",
     "detect_dead_code",
     "detect_duplication",
