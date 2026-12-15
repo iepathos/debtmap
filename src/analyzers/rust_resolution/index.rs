@@ -222,9 +222,12 @@ impl WorkspaceIndex {
         if budget == 0 {
             return false;
         }
+        // `Atomic::try_update` is newer than the MSRV, and `fetch_update`
+        // is only deprecated against the newest toolchain.
+        #[allow(deprecated)]
         let reserved = self
             .reserved
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
                 let next = used.saturating_add(bytes);
                 (next <= budget).then_some(next)
             })
