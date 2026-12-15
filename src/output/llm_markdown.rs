@@ -14,8 +14,7 @@ mod header;
 use crate::io::writers::llm_markdown::format;
 use crate::output::unified::{
     AnalysisReceipt, DebtSummary, FunctionDebtItemOutput, OutputMetadata, Priority,
-    UnifiedDebtItemOutput, UnifiedOutput, convert_to_unified_format_with_v4_metrics,
-    summarize_function_items,
+    UnifiedDebtItemOutput, UnifiedOutput, summarize_function_items,
 };
 use crate::priority::UnifiedAnalysis;
 use crate::tui::results::detail_pages::overview::format_debt_type_name;
@@ -144,9 +143,10 @@ pub fn output_llm_markdown_with_format_and_receipt(
     include_scoring_details: bool,
     receipt: Option<&AnalysisReceipt>,
 ) -> Result<()> {
-    // Include v4 metric fields (CRAP, etc.); markdown is not constrained to the v3 JSON schema.
+    // v3 JSON omits CRAP and LLM editability. Markdown is a full report, so
+    // include those v4 fields whenever the estimate is enabled.
     let unified_output =
-        convert_to_unified_format_with_v4_metrics(analysis, include_scoring_details);
+        crate::output::unified::convert_analysis(analysis, include_scoring_details, true);
 
     // Apply filtering and grouping
     let report = apply_filters_and_group(unified_output, top, tail);
@@ -407,6 +407,12 @@ fn write_location_group<W: Write>(
     // Contextual risk impact (optional)
     if let Some(risk) = format::contextual_risk(rep.contextual_risk.as_ref()) {
         write!(writer, "{}", risk)?;
+        writeln!(writer)?;
+    }
+
+    // LLM editability (optional; present when the estimate is enabled)
+    if let Some(llm) = format::llm_editability(rep.llm_editability.as_ref()) {
+        write!(writer, "{}", llm)?;
         writeln!(writer)?;
     }
 

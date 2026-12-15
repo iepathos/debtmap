@@ -304,9 +304,20 @@ impl FunctionDebtItemOutput {
                 .as_ref()
                 .map(ContextualRiskImpactOutput::from_contextual_risk),
             llm_editability: include_v4_fields
-                .then(|| crate::llm::evaluator().map(|e| e.evaluate(item)))
+                .then(|| llm_editability_output(item))
                 .flatten(),
         }
+    }
+}
+
+/// Editability estimate for one item.
+///
+/// `evaluator` keeps configuration errors. Output omits the section in that case;
+/// the process entry point already rejected the configuration before analysis.
+fn llm_editability_output(item: &UnifiedDebtItem) -> Option<LlmEditabilityOutput> {
+    match crate::llm::evaluator() {
+        Ok(Some(evaluator)) => Some(evaluator.evaluate(item)),
+        Ok(None) | Err(_) => None,
     }
 }
 

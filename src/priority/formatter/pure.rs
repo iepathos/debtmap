@@ -229,7 +229,11 @@ fn build_coverage_section(
 }
 
 fn build_llm_section(item: &UnifiedDebtItem) -> Option<FormattedSection> {
-    let output = crate::llm::evaluator()?.evaluate(item);
+    let output = match crate::llm::evaluator() {
+        Ok(Some(evaluator)) => evaluator.evaluate(item),
+        // `evaluator` warns once and keeps the configuration error.
+        Ok(None) | Err(_) => return None,
+    };
     Some(llm_section(&output))
 }
 
