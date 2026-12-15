@@ -38,6 +38,10 @@ pub struct AnalysisResults {
     pub duplications: Vec<DuplicationBlock>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub file_contexts: HashMap<PathBuf, crate::analysis::FileContext>,
+    /// JS/TS facts reused by later phases. Stays public because this struct is
+    /// built field-by-field from integration tests (a separate crate); a
+    /// `pub(crate)` field could neither be set nor omitted there. Serde skips
+    /// it, and `JsFileFacts` exposes no public fields.
     #[serde(skip)]
     pub js_facts:
         HashMap<PathBuf, std::sync::Arc<crate::analyzers::typescript::orchestration::JsFileFacts>>,

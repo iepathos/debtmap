@@ -14,7 +14,7 @@ use crate::analyzers::typescript::dependencies::extract_dependencies;
 use crate::analyzers::typescript::parser::{node_line, node_text, parse_source};
 use crate::analyzers::typescript::visitor::class_analysis::extract_classes;
 use crate::analyzers::typescript::visitor::function_analysis::extract_function_outlines;
-use crate::core::ast::JsLanguageVariant;
+use crate::core::ast::{JsLanguageVariant, TypeScriptAst};
 use tree_sitter::Node;
 
 /// Analyze a JavaScript source file to extract module structure
@@ -37,15 +37,27 @@ fn analyze_script_file(
     let Ok(ast) = parse_source(content, file_path, variant) else {
         return empty_structure(content);
     };
+    structure_from_parsed(&ast)
+}
 
-    let classes = extract_classes(&ast);
-    let functions = extract_function_outlines(&ast);
+/// Module structure from a tree that is already parsed, so callers that hold
+/// an AST do not parse the file a second time.
+pub(crate) fn structure_from_ast(ast: &TypeScriptAst) -> ModuleStructure {
+    structure_from_parsed(ast)
+}
+
+fn structure_from_parsed(ast: &TypeScriptAst) -> ModuleStructure {
+    let content = ast.source.as_str();
+    let file_path = ast.path.as_path();
+
+    let classes = extract_classes(ast);
+    let functions = extract_function_outlines(ast);
     let dependencies = build_dependency_graph(
         file_path,
         &components_for_graph(&classes, &functions),
-        &extract_dependencies(&ast),
+        &extract_dependencies(ast),
     );
-    let facade_info = Some(detect_js_module_facade(&ast));
+    let facade_info = Some(detect_js_module_facade(ast));
 
     let mut components = Vec::new();
     let mut counts = FunctionCounts::new();

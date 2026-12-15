@@ -23,6 +23,8 @@ pub struct TypeScriptAnalyzer {
     pub(crate) language_variant: Option<JsLanguageVariant>,
     /// Enable functional analysis (map/filter/reduce chains)
     pub(crate) enable_functional_analysis: bool,
+    /// Run god-object analysis while the tree is parsed. Off for `--no-god-object`.
+    pub(crate) detect_god_object: bool,
     /// The language this analyzer reports (JavaScript or TypeScript)
     language: Language,
 }
@@ -35,6 +37,7 @@ impl TypeScriptAnalyzer {
             enhanced_thresholds: ComplexityThresholds::from_preset(ThresholdPreset::Balanced),
             language_variant: None,
             enable_functional_analysis: false,
+            detect_god_object: true,
             language: Language::TypeScript,
         }
     }
@@ -46,6 +49,7 @@ impl TypeScriptAnalyzer {
             enhanced_thresholds: ComplexityThresholds::from_preset(ThresholdPreset::Balanced),
             language_variant: Some(JsLanguageVariant::JavaScript),
             enable_functional_analysis: false,
+            detect_god_object: true,
             language: Language::JavaScript,
         }
     }
@@ -63,6 +67,7 @@ impl TypeScriptAnalyzer {
             enhanced_thresholds: ComplexityThresholds::from_preset(ThresholdPreset::Balanced),
             language_variant: Some(variant),
             enable_functional_analysis: false,
+            detect_god_object: true,
             language,
         }
     }
@@ -76,6 +81,12 @@ impl TypeScriptAnalyzer {
     /// Enable functional analysis
     pub fn with_functional_analysis(mut self, enable: bool) -> Self {
         self.enable_functional_analysis = enable;
+        self
+    }
+
+    /// Skip god-object analysis (`--no-god-object`).
+    pub fn with_god_object(mut self, enable: bool) -> Self {
+        self.detect_god_object = enable;
         self
     }
 
@@ -127,6 +138,7 @@ impl Analyzer for TypeScriptAnalyzer {
                     self.complexity_threshold,
                     &self.enhanced_thresholds,
                     self.enable_functional_analysis,
+                    self.detect_god_object,
                 );
 
                 debug!(
@@ -155,6 +167,10 @@ impl Analyzer for TypeScriptAnalyzer {
 
     fn language(&self) -> Language {
         self.language
+    }
+
+    fn set_detect_god_object(&mut self, enable: bool) {
+        self.detect_god_object = enable;
     }
 }
 

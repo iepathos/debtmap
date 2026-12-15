@@ -12,12 +12,8 @@ use crate::core::ast::TypeScriptAst;
 use crate::priority::call_graph::{
     CallEdgeProvenance, CallGraph, CallSite, CallType, FunctionId, ResolutionOutcome,
 };
-<<<<<<< HEAD
-use foldhash::{HashSet, HashSetExt};
-=======
+use crate::collections::HashSet;
 use rayon::prelude::*;
-use std::collections::HashSet;
->>>>>>> 60572d33 (perf(typescript): Reuse parse facts across phases)
 use std::path::{Component, Path, PathBuf};
 
 /// What project call resolution needs from one file, extracted while it is parsed.
@@ -57,11 +53,16 @@ fn function_evidence(function: &FunctionWithCalls, source: &str) -> RoleEvidence
     crate::analysis::role_policy::merge_evidence(&function_role_evidence(function), &framework)
 }
 
-pub(crate) fn extract_project_call_graph(modules: &[&ModuleCallFacts]) -> CallGraph {
-    let resolutions: Vec<_> = modules
-        .par_iter()
-        .map(|module| module_resolutions(module, modules))
-        .collect();
+pub(crate) fn extract_project_call_graph(
+    modules: &[&ModuleCallFacts],
+    parallel: bool,
+) -> CallGraph {
+    let resolve = |module: &&ModuleCallFacts| module_resolutions(module, modules);
+    let resolutions: Vec<_> = if parallel {
+        modules.par_iter().map(resolve).collect()
+    } else {
+        modules.iter().map(resolve).collect()
+    };
     resolutions.into_iter().flatten().fold(
         graph_with_functions(modules),
         |mut graph, (caller, outcome)| {
@@ -401,7 +402,87 @@ mod tests {
 
     fn graph_of(asts: &[TypeScriptAst]) -> CallGraph {
         let facts: Vec<_> = asts.iter().map(ModuleCallFacts::from_ast).collect();
-        extract_project_call_graph(&facts.iter().collect::<Vec<_>>())
+        extract_project_call_graph(&facts.iter().collect::<Vec<_>>(), false)
+    }
+
+    #[test]
+    fn reused_facts_match_a_fresh_parse() {
+        use crate::analyzers::typescript::orchestration::analyze_typescript_file;
+        use crate::complexity::threshold_manager::ComplexityThresholds;
+
+        let files = [
+            (
+                "src/main.ts",
+                "import { renamed } from './barrel';\nexport function run() { renamed(); }\n",
+                JsLanguageVariant::TypeScript,
+            ),
+            (
+                "src/barrel.ts",
+                "export { helper as renamed } from './helper';\n",
+                JsLanguageVariant::TypeScript,
+            ),
+            (
+                "src/helper.ts",
+                "export function helper() { return 1; }\n",
+                JsLanguageVariant::TypeScript,
+            ),
+            (
+                "src/widget.tsx",
+                "function identity<T>(value: T): T { return value; }\nexport function render() { return <div>{identity<number>(1)}</div>; }\n",
+                JsLanguageVariant::Tsx,
+            ),
+            (
+                "src/util.js",
+                "export function help() { return 1; }\nfunction run() { help(); }\n",
+                JsLanguageVariant::JavaScript,
+            ),
+        ];
+
+        let asts: Vec<_> = files
+            .iter()
+            .map(|(path, source, variant)| parse_source(source, Path::new(path), *variant).unwrap())
+            .collect();
+        let fresh: Vec<_> = asts.iter().map(ModuleCallFacts::from_ast).collect();
+        let fresh_graph = extract_project_call_graph(&fresh.iter().collect::<Vec<_>>(), false);
+
+        let reused: Vec<_> = asts
+            .iter()
+            .map(|ast| {
+                let metrics = analyze_typescript_file(
+                    ast,
+                    10,
+                    &ComplexityThresholds::default(),
+                    false,
+                    false,
+                );
+                metrics.js_facts.unwrap().take_call_graph().unwrap()
+            })
+            .collect();
+        let reused_graph = extract_project_call_graph(&reused.iter().collect::<Vec<_>>(), true);
+
+        let signature = |graph: &CallGraph| {
+            let mut functions: Vec<_> = graph
+                .get_all_functions()
+                .map(|function| (function.file.clone(), function.name.clone(), function.line))
+                .collect();
+            functions.sort();
+            let mut edges: Vec<_> = graph
+                .edge_evidence()
+                .map(|evidence| {
+                    (
+                        evidence.call.caller.name.clone(),
+                        evidence.call.callee.name.clone(),
+                        evidence.provenance,
+                        evidence.call_site.clone(),
+                    )
+                })
+                .collect();
+            edges.sort();
+            (functions, edges)
+        };
+
+        assert_eq!(signature(&reused_graph), signature(&fresh_graph));
+        assert!(signature(&fresh_graph).0.len() >= 5);
     }
 
     fn ast(path: &str, source: &str) -> TypeScriptAst {

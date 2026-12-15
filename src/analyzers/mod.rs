@@ -65,6 +65,10 @@ pub trait Analyzer: Send + Sync {
     fn parse(&self, content: &str, path: std::path::PathBuf) -> Result<Ast>;
     fn analyze(&self, ast: &Ast) -> FileMetrics;
     fn language(&self) -> crate::core::Language;
+
+    /// Skip god-object analysis. Only the JS/TS analyzer does that work
+    /// during `analyze`; other languages ignore the flag.
+    fn set_detect_god_object(&mut self, _enable: bool) {}
 }
 
 pub trait FileAnalyzer {

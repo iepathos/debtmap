@@ -42,6 +42,8 @@ pub use types::{
 // Re-export pure helper functions
 pub use types::{difficulty_from_coupling, suggest_module_name};
 
+pub(crate) use js_analyzer::structure_from_ast;
+
 /// Module structure analyzer supporting multiple languages
 ///
 /// Provides a unified interface for analyzing module structure across

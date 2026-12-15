@@ -98,6 +98,15 @@ fn setup_env_vars(config: &AnalyzeConfig) {
     setup_min_priority(config.min_priority.as_deref());
     setup_min_score(config.min_score);
     setup_functional_analysis(config);
+    setup_god_object(config.no_god_object);
+}
+
+/// Tell file analysis to skip god-object detection (`--no-god-object`).
+fn setup_god_object(no_god_object: bool) {
+    if no_god_object {
+        // TODO: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::set_var("DEBTMAP_NO_GOD_OBJECT", "1") };
+    }
 }
 
 /// Set max files environment variable if specified.

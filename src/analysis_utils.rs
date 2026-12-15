@@ -373,7 +373,10 @@ fn analyze_single_file_direct(
             let context_aware = std::env::var("DEBTMAP_CONTEXT_AWARE")
                 .map(|v| v == "true")
                 .unwrap_or(false);
-            let analyzer = analyzers::get_analyzer_with_context(language, context_aware);
+            let mut analyzer = analyzers::get_analyzer_with_context(language, context_aware);
+            if std::env::var("DEBTMAP_NO_GOD_OBJECT").is_ok() {
+                analyzer.set_detect_god_object(false);
+            }
             analyzers::analyze_file(content, file_path.to_path_buf(), analyzer.as_ref())
                 .map(|metrics| policy.apply_file_metrics_with_generated(metrics, generated))
         })?

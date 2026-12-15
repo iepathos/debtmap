@@ -6,7 +6,7 @@
 use crate::analysis::FileContext;
 use crate::analyzers::FileAnalyzer;
 use crate::analyzers::file_analyzer::UnifiedFileAnalyzer;
-use crate::analyzers::typescript::orchestration::JsFileFacts;
+use crate::analyzers::typescript::orchestration::{GodObjectFacts, JsFileFacts};
 use crate::core::{FunctionMetrics, Language};
 use crate::extraction::ExtractedFileData;
 use crate::priority::file_metrics::{FileDebtItem, FileDebtMetrics};
@@ -255,11 +255,11 @@ fn detect_god_object_from_content(
 ) -> Option<crate::organization::GodObjectAnalysis> {
     let actual_line_count = content.lines().count();
 
-    let analyzed = match js {
-        Some(js) => js
-            .god_object
-            .clone()
-            .or_else(|| file_analyzer.analyze_god_object_simple(content).0),
+    let analyzed = match js.map(|facts| &facts.god_object) {
+        // Computed while the file was parsed, including a definite "not a god object".
+        Some(GodObjectFacts::Analyzed(analysis)) => analysis.clone().map(|analysis| *analysis),
+        // `--no-god-object` never reaches here (`no_god_object` short-circuits the caller).
+        Some(GodObjectFacts::Skipped) => None,
         None => file_analyzer
             .analyze_file(file_path, content)
             .ok()
@@ -382,5 +382,54 @@ mod tests {
         assert!(should_include_file(51.0));
         assert!(!should_include_file(50.0));
         assert!(!should_include_file(49.0));
+    }
+
+    fn js_file(name: &str, source: &str) -> (PathBuf, String, JsFileFacts) {
+        use crate::analyzers::typescript::orchestration::analyze_typescript_file;
+        use crate::analyzers::typescript::parser::parse_source;
+        use crate::complexity::threshold_manager::ComplexityThresholds;
+        use crate::core::ast::JsLanguageVariant;
+
+        let path = PathBuf::from(name);
+        let ast = parse_source(source, &path, JsLanguageVariant::JavaScript).unwrap();
+        let metrics =
+            analyze_typescript_file(&ast, 10, &ComplexityThresholds::default(), false, true);
+        let facts = std::sync::Arc::try_unwrap(metrics.js_facts.unwrap()).unwrap();
+        (path, source.to_string(), facts)
+    }
+
+    #[test]
+    fn reused_god_object_facts_match_a_fresh_analysis() {
+        let small = "function add(a, b) { return a + b; }\n";
+        let large = (0..60)
+            .map(|index| format!("function generated{index}(value) {{ return value + {index}; }}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        for (name, source) in [("small.js", small.to_string()), ("large.js", large)] {
+            let (path, content, facts) = js_file(name, &source);
+            let analyzer = UnifiedFileAnalyzer::new(None);
+            let metrics = FileDebtMetrics {
+                path: path.clone(),
+                function_count: 1,
+                total_lines: content.lines().count(),
+                ..FileDebtMetrics::default()
+            };
+            let from_facts =
+                detect_god_object_from_content(&analyzer, &path, &content, &metrics, Some(&facts));
+
+            let from_reparse =
+                detect_god_object_from_content(&analyzer, &path, &content, &metrics, None);
+            assert_eq!(
+                from_facts.as_ref().map(|analysis| analysis.is_god_object),
+                from_reparse.as_ref().map(|analysis| analysis.is_god_object),
+                "{name}"
+            );
+            if name == "small.js" {
+                assert!(from_facts.is_none(), "a small file is not a god object");
+            } else {
+                assert!(from_facts.is_some(), "a large file is a god object");
+            }
+        }
     }
 }

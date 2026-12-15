@@ -59,7 +59,7 @@ struct Found<'t> {
 
 fn find_functions(ast: &TypeScriptAst) -> Vec<Found<'_>> {
     let mut functions = Vec::new();
-    extract_functions_recursive(&ast.tree.root_node(), ast, &mut functions, false, None);
+    extract_functions_recursive(&ast.tree.root_node(), ast, &mut functions);
     functions
 }
 
@@ -108,8 +108,6 @@ fn extract_functions_recursive<'t>(
     node: &Node<'t>,
     ast: &TypeScriptAst,
     functions: &mut Vec<Found<'t>>,
-    in_class: bool,
-    class_name: Option<&str>,
 ) {
     let mut cursor = node.walk();
 
@@ -117,9 +115,7 @@ fn extract_functions_recursive<'t>(
         match child.kind() {
             // Function declarations: function foo() {}
             "function_declaration" => {
-                if let Some(metrics) =
-                    analyze_function_declaration(&child, ast, in_class, class_name)
-                {
+                if let Some(metrics) = analyze_function_declaration(&child, ast) {
                     functions.push(metrics);
                 }
             }
@@ -163,19 +159,14 @@ fn extract_functions_recursive<'t>(
 
             // Continue recursion for other nodes
             _ => {
-                extract_functions_recursive(&child, ast, functions, in_class, class_name);
+                extract_functions_recursive(&child, ast, functions);
             }
         }
     }
 }
 
 /// Analyze a function declaration node
-fn analyze_function_declaration<'t>(
-    node: &Node<'t>,
-    ast: &TypeScriptAst,
-    _in_class: bool,
-    _class_name: Option<&str>,
-) -> Option<Found<'t>> {
+fn analyze_function_declaration<'t>(node: &Node<'t>, ast: &TypeScriptAst) -> Option<Found<'t>> {
     let name = get_function_name(node, ast)?;
     let body = get_function_body(node)?;
     let is_async = has_async_modifier(node);
@@ -320,7 +311,7 @@ fn extract_export_functions<'t>(
     for child in node.children(&mut cursor) {
         match child.kind() {
             "function_declaration" => {
-                if let Some(mut function) = analyze_function_declaration(&child, ast, false, None) {
+                if let Some(mut function) = analyze_function_declaration(&child, ast) {
                     function.metrics.is_exported = true;
                     functions.push(function);
                 }
@@ -794,6 +785,62 @@ function validate(a, b, c, d, e) {
             function_metrics.purity_reason.is_some(),
             "purity_reason should be populated for impure functions"
         );
+    }
+
+    #[test]
+    fn outlines_match_extract_functions_on_shared_fields() {
+        let source = r#"
+export function greet(name) {
+    if (!name) {
+        return 'anon';
+    }
+    return 'Hello ' + name;
+}
+
+const hidden = (value) => {
+    return value + 1;
+};
+
+class Box {
+    constructor(value) {
+        this.value = value;
+    }
+
+    test_method() {
+        return this.value;
+    }
+}
+
+function test_top() {
+    return 1;
+}
+"#;
+        let path = PathBuf::from("mixed.js");
+        let ast = parse_source(source, &path, JsLanguageVariant::JavaScript).unwrap();
+
+        let outlines = extract_function_outlines(&ast);
+        let full = extract_functions(&ast, false);
+        let shape = |functions: &[JsFunctionMetrics]| {
+            functions
+                .iter()
+                .map(|function| {
+                    (
+                        function.name.clone(),
+                        function.line,
+                        function.kind,
+                        function.is_exported,
+                        function.is_test,
+                        function.cyclomatic,
+                        function.length,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(shape(&outlines), shape(&full));
+        assert!(full.iter().any(|function| function.is_exported));
+        assert!(full.iter().any(|function| function.is_test));
+        assert!(full.iter().any(|function| function.cyclomatic > 1));
     }
 
     #[test]
