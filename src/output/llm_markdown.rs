@@ -14,7 +14,8 @@ mod header;
 use crate::io::writers::llm_markdown::format;
 use crate::output::unified::{
     AnalysisReceipt, DebtSummary, FunctionDebtItemOutput, OutputMetadata, Priority,
-    UnifiedDebtItemOutput, UnifiedOutput, convert_to_unified_format, summarize_function_items,
+    UnifiedDebtItemOutput, UnifiedOutput, convert_to_unified_format_with_v4_metrics,
+    summarize_function_items,
 };
 use crate::priority::UnifiedAnalysis;
 use crate::tui::results::detail_pages::overview::format_debt_type_name;
@@ -143,7 +144,11 @@ pub fn output_llm_markdown_with_format_and_receipt(
     include_scoring_details: bool,
     receipt: Option<&AnalysisReceipt>,
 ) -> Result<()> {
-    let unified_output = convert_to_unified_format(analysis, include_scoring_details);
+    // Include v4 metric fields (CRAP, etc.); markdown is not constrained to the v3 JSON schema.
+    let unified_output =
+        convert_to_unified_format_with_v4_metrics(analysis, include_scoring_details);
+
+    // Apply filtering and grouping
     let report = apply_filters_and_group(unified_output, top, tail);
 
     if let Some(path) = output_file {
@@ -431,7 +436,8 @@ mod tests {
 
     use super::*;
     use crate::output::unified::{
-        Dependencies, FunctionImpactOutput, FunctionMetricsOutput, UnifiedLocation, summarize_items,
+        Dependencies, FunctionImpactOutput, FunctionMetricsOutput, UnifiedLocation,
+        convert_to_unified_format, summarize_items,
     };
     use crate::priority::call_graph::CallGraph;
     use crate::priority::{DebtType, FunctionRole};
