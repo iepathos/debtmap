@@ -5,7 +5,7 @@ use super::validation::validate_config;
 use stillwater::Validation;
 
 mod schema;
-use schema::{GO_KEYS, OUTPUT_FORMAT_VALUES, SOLIDITY_KEYS, suggest_key};
+use schema::{GO_KEYS, NIX_KEYS, OUTPUT_FORMAT_VALUES, SOLIDITY_KEYS, suggest_key};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ConfigCheckDiagnostic {
@@ -85,6 +85,13 @@ fn collect_flattened_language_unknowns(
         &["languages", "go"],
         "languages.go",
         GO_KEYS,
+        unknown_paths,
+    );
+    collect_unknown_table_keys(
+        &document,
+        &["languages", "nix"],
+        "languages.nix",
+        NIX_KEYS,
         unknown_paths,
     );
     collect_unknown_table_keys(

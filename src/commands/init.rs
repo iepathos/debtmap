@@ -57,6 +57,7 @@ generated_code = "suppress_debt"
 detect_dead_code = false
 detect_complexity = true
 detect_duplication = true
+generated_code = "suppress_debt"
 
 [languages.solidity]
 detect_dead_code = false
