@@ -249,7 +249,7 @@ mod tests {
             date: now() - SignedDuration::from_hours(days_ago * 24),
             message: message.to_string(),
             author_email: String::new(),
-            file_churn: HashMap::new(),
+            file_churn: crate::collections::HashMap::default(),
         }
     }
 
