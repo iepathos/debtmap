@@ -137,17 +137,25 @@ pub fn evaluator_for(config: &crate::config::DebtmapConfig) -> Result<Option<Eva
         .transpose()
 }
 
-/// Process-wide evaluator from the installed configuration.
-pub fn evaluator() -> Option<&'static Evaluator> {
-    static EVALUATOR: OnceLock<Option<Evaluator>> = OnceLock::new();
-    EVALUATOR
-        .get_or_init(|| {
-            evaluator_for(crate::config::get_config())
-                .map_err(|e| log::warn!("LLM editability disabled: {e}"))
-                .ok()
-                .flatten()
-        })
-        .as_ref()
+/// Process-wide evaluator from the configuration installed by `install_runtime_config`.
+///
+/// That entry point is the gate: it validates LLM settings and fails the process
+/// before analysis when they are invalid. This returns `Ok(None)` when the
+/// feature is disabled and `Ok(Some)` when it is enabled. An invalid
+/// configuration is kept, not turned into `None`: this returns `Err` and warns
+/// once, so later output does not look like the feature was switched off.
+pub fn evaluator() -> Result<Option<&'static Evaluator>, &'static str> {
+    static EVALUATOR: OnceLock<Result<Option<Evaluator>, String>> = OnceLock::new();
+    match EVALUATOR.get_or_init(|| {
+        let resolved = evaluator_for(crate::config::get_config());
+        if let Err(ref error) = resolved {
+            log::warn!("LLM editability disabled: {error}");
+        }
+        resolved
+    }) {
+        Ok(evaluator) => Ok(evaluator.as_ref()),
+        Err(error) => Err(error.as_str()),
+    }
 }
 
 #[cfg(test)]
@@ -193,9 +201,8 @@ mod tests {
         assert!(evaluator_for(&config).unwrap().is_none());
     }
 
-    #[test]
-    fn output_serializes_scores_and_actions() {
-        let features = EditabilityFeatures {
+    fn sample_features() -> EditabilityFeatures {
+        EditabilityFeatures {
             unit_tokens: 830.0,
             context_tokens: 1750.0,
             raw_context_tokens: 2280.0,
@@ -211,8 +218,12 @@ mod tests {
                 tokens_per_line: 9.0,
                 verbosity: 1.3,
             },
-        };
-        let output = evaluator().evaluate_features(features, "rust");
+        }
+    }
+
+    #[test]
+    fn output_serializes_scores_and_actions() {
+        let output = evaluator().evaluate_features(sample_features(), "rust");
         let json = serde_json::to_value(&output).unwrap();
         assert_eq!(json["basis"], "heuristic");
         assert_eq!(json["models"].as_array().unwrap().len(), 4);
@@ -221,5 +232,21 @@ mod tests {
         assert!(json["features"].get("inputs").is_none());
         let back: LlmEditabilityOutput = serde_json::from_value(json).unwrap();
         assert_eq!(back.models.len(), 4);
+    }
+
+    #[test]
+    fn output_matches_v4_llm_editability_schema() {
+        let root: serde_json::Value =
+            serde_json::from_str(include_str!("../../schemas/debtmap-output-v4.schema.json"))
+                .unwrap();
+        let schema = &root["$defs"]["functionItem"]["properties"]["llm_editability"];
+        let value =
+            serde_json::to_value(evaluator().evaluate_features(sample_features(), "rust")).unwrap();
+        let validator = jsonschema::validator_for(schema).unwrap();
+        let errors: Vec<_> = validator
+            .iter_errors(&value)
+            .map(|error| error.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}\n{value}");
     }
 }

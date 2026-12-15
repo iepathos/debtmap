@@ -239,19 +239,31 @@ fn into_profile(id: &str, spec: ProfileSpec, tier: String) -> Result<ModelProfil
 
 fn validate(p: &ModelProfile) -> Result<(), String> {
     let context = format!("llm_editability.profiles.{}", p.id);
+    // NaN and inf fail `<= 0` / `< 0`, which would make every score NaN.
+    if !p.capability.is_finite() {
+        return Err(format!("{context}.capability: must be finite"));
+    }
     if let Some(feature) = Feature::ALL
         .into_iter()
         .filter(|f| !f.is_ratio())
-        .find(|f| p.tolerance.get(f).is_none_or(|t| *t <= 0.0))
+        .find(|f| {
+            p.tolerance
+                .get(f)
+                .is_none_or(|t| !t.is_finite() || *t <= 0.0)
+        })
     {
         return Err(format!(
-            "{context}.tolerance.{}: must be set and > 0",
+            "{context}.tolerance.{}: must be set, finite, and > 0",
             feature.as_str()
         ));
     }
-    if let Some((feature, _)) = p.sensitivity.iter().find(|(_, s)| **s < 0.0) {
+    if let Some((feature, value)) = p
+        .sensitivity
+        .iter()
+        .find(|(_, value)| !value.is_finite() || **value < 0.0)
+    {
         return Err(format!(
-            "{context}.sensitivity.{}: must be >= 0",
+            "{context}.sensitivity.{}: must be finite and >= 0, got {value}",
             feature.as_str()
         ));
     }
@@ -428,6 +440,51 @@ mod tests {
                 .resolve("claude-sonnet")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn rejects_non_finite_capability_tolerance_and_sensitivity() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let capability = BTreeMap::from([(
+                "my-model".to_string(),
+                ProfileSpec {
+                    capability: Some(value),
+                    cost_tier: Some(1),
+                    ..Default::default()
+                },
+            )]);
+            let error = Registry::load(&capability)
+                .unwrap()
+                .resolve("my-model")
+                .unwrap_err();
+            assert!(error.contains("capability"), "{value}: {error}");
+
+            let tolerance = BTreeMap::from([(
+                "claude-sonnet".to_string(),
+                ProfileSpec {
+                    tolerance: BTreeMap::from([(Feature::Ripple, value)]),
+                    ..Default::default()
+                },
+            )]);
+            let error = Registry::load(&tolerance)
+                .unwrap()
+                .resolve("claude-sonnet")
+                .unwrap_err();
+            assert!(error.contains("tolerance"), "{value}: {error}");
+
+            let sensitivity = BTreeMap::from([(
+                "claude-sonnet".to_string(),
+                ProfileSpec {
+                    sensitivity: BTreeMap::from([(Feature::Ripple, value)]),
+                    ..Default::default()
+                },
+            )]);
+            let error = Registry::load(&sensitivity)
+                .unwrap()
+                .resolve("claude-sonnet")
+                .unwrap_err();
+            assert!(error.contains("sensitivity"), "{value}: {error}");
+        }
     }
 
     #[test]

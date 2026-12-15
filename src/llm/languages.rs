@@ -84,14 +84,19 @@ fn apply(base: LanguageProfile, o: &LanguageOverride) -> LanguageProfile {
 }
 
 fn validate(key: &str, p: &LanguageProfile) -> Result<(), String> {
-    if p.tokens_per_line <= 0.0 || p.verbosity <= 0.0 {
+    // NaN and inf fail every range comparison, so finiteness is checked too.
+    if !p.tokens_per_line.is_finite()
+        || !p.verbosity.is_finite()
+        || p.tokens_per_line <= 0.0
+        || p.verbosity <= 0.0
+    {
         return Err(format!(
-            "llm_editability.languages.{key}: tokens_per_line and verbosity must be > 0"
+            "llm_editability.languages.{key}: tokens_per_line and verbosity must be finite and > 0"
         ));
     }
-    if !(0.0..=1.0).contains(&p.type_check_gap) {
+    if !p.type_check_gap.is_finite() || !(0.0..=1.0).contains(&p.type_check_gap) {
         return Err(format!(
-            "llm_editability.languages.{key}.type_check_gap must be between 0 and 1"
+            "llm_editability.languages.{key}.type_check_gap must be finite and between 0 and 1"
         ));
     }
     Ok(())
@@ -182,5 +187,29 @@ mod tests {
             },
         )]);
         assert!(resolve_languages(&overrides).is_err());
+    }
+
+    #[test]
+    fn rejects_non_finite_override() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for override_value in [
+                LanguageOverride {
+                    tokens_per_line: Some(value),
+                    ..Default::default()
+                },
+                LanguageOverride {
+                    verbosity: Some(value),
+                    ..Default::default()
+                },
+                LanguageOverride {
+                    type_check_gap: Some(value),
+                    ..Default::default()
+                },
+            ] {
+                let overrides = BTreeMap::from([("rust".to_string(), override_value)]);
+                let error = resolve_languages(&overrides).unwrap_err();
+                assert!(error.contains("finite"), "{value}: {error}");
+            }
+        }
     }
 }

@@ -370,7 +370,147 @@
           "type": "object"
         },
         "llm_editability": {
-          "type": "object"
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "basis",
+            "language",
+            "features",
+            "models",
+            "recommended_model",
+            "actions"
+          ],
+          "properties": {
+            "basis": {
+              "type": "string"
+            },
+            "language": {
+              "type": "string"
+            },
+            "features": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "unit_tokens",
+                "context_tokens",
+                "raw_context_tokens",
+                "reasoning",
+                "ripple",
+                "verification_gap",
+                "side_effects"
+              ],
+              "properties": {
+                "unit_tokens": {
+                  "type": "number"
+                },
+                "context_tokens": {
+                  "type": "number"
+                },
+                "raw_context_tokens": {
+                  "type": "number"
+                },
+                "reasoning": {
+                  "type": "number"
+                },
+                "ripple": {
+                  "type": "number"
+                },
+                "verification_gap": {
+                  "type": "number"
+                },
+                "side_effects": {
+                  "type": "number"
+                }
+              }
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "model",
+                  "score",
+                  "verdict",
+                  "top_factors",
+                  "reason"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "number"
+                  },
+                  "verdict": {
+                    "enum": [
+                      "feasible",
+                      "review",
+                      "human"
+                    ]
+                  },
+                  "top_factors": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "unit_tokens",
+                        "context_tokens",
+                        "reasoning",
+                        "ripple",
+                        "verification_gap",
+                        "side_effects"
+                      ]
+                    }
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            },
+            "recommended_model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "feature",
+                  "text",
+                  "score_after"
+                ],
+                "properties": {
+                  "feature": {
+                    "enum": [
+                      "unit_tokens",
+                      "context_tokens",
+                      "reasoning",
+                      "ripple",
+                      "verification_gap",
+                      "side_effects"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "score_after": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
