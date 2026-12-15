@@ -242,7 +242,9 @@ fn build_rust_call_graph(
     info!("Building call graph");
 
     let result = match options.extracted_data {
-        Some(extracted) => build_extracted_call_graph(call_graph, extracted),
+        Some(extracted) => {
+            build_extracted_call_graph(call_graph, extracted, options.parallel, options.jobs)
+        }
         None if options.parallel => build_call_graph_with_progress(
             options.project_path,
             call_graph,
@@ -266,10 +268,16 @@ fn build_rust_call_graph(
 fn build_extracted_call_graph(
     call_graph: &mut CallGraph,
     extracted: &foldhash::HashMap<PathBuf, crate::extraction::ExtractedFileData>,
+    parallel: bool,
+    jobs: usize,
 ) -> (HashSet<FunctionId>, HashSet<FunctionId>) {
     info!("Building call graph from extracted data (spec 214)");
-    let (graph, exclusions, fn_pointers) =
-        parallel_call_graph::build_call_graph_from_extracted(std::mem::take(call_graph), extracted);
+    let (graph, exclusions, fn_pointers) = parallel_call_graph::build_call_graph_from_extracted(
+        std::mem::take(call_graph),
+        extracted,
+        parallel,
+        jobs,
+    );
     *call_graph = graph;
     (exclusions, fn_pointers)
 }

@@ -2,7 +2,6 @@
 use debtmap::data_flow::{DataFlowGraph, DataTransformation, PurityInfo};
 use debtmap::extraction::{UnifiedFileExtractor, adapters};
 use debtmap::priority::call_graph::{CallGraph, FunctionId};
-use foldhash::HashMap;
 
 fn id(column: Option<usize>) -> FunctionId {
     FunctionId::new("src/lib.rs".into(), "work".into(), 1).with_column(column)

@@ -1,7 +1,8 @@
 use anyhow::Result;
-use foldhash::HashMapExt;
 
 use crate::priority::{UnifiedAnalysis, UnifiedDebtItem};
+#[cfg(test)]
+use foldhash::HashMapExt;
 
 /// Location pattern for matching debt items
 #[derive(Debug, Clone, PartialEq)]

@@ -112,6 +112,11 @@ impl FunctionPointerTracker {
         visitor
     }
 
+    /// No pointer facts. Used when pointer tracking is disabled.
+    pub(crate) fn empty_facts(file_path: &Path) -> FunctionPointerVisitor {
+        FunctionPointerVisitor::new(file_path.to_path_buf())
+    }
+
     /// Add one file's pointer facts.
     pub(crate) fn apply_file_facts(&mut self, visitor: FunctionPointerVisitor) {
         // Add discovered closures

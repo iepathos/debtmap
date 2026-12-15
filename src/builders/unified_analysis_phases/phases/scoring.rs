@@ -20,7 +20,9 @@ use crate::priority::debt_aggregator::{DebtAggregator, FunctionId as AggregatorF
 use crate::priority::scoring::{ContextRecommendationEngine, debt_item};
 use crate::risk::RiskAnalyzer;
 use crate::risk::lcov::LcovData;
-use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
+use foldhash::{HashMap, HashSet};
+#[cfg(test)]
+use foldhash::{HashMapExt, HashSetExt};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 

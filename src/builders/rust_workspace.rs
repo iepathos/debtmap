@@ -32,15 +32,19 @@ pub(super) fn build(
     } else {
         1
     };
-    let (resolved, _, enhancements) = workspace::extract_sources(&sources, workers);
-    enhancements
-        .into_iter()
-        .for_each(|facts| enhancement.apply_file_enhancements(facts));
-    progress(CallGraphProgress {
-        phase: CallGraphPhase::ExtractingCalls,
-        current: sources.len(),
-        total: sources.len(),
-    });
+    let mut parsed = 0;
+    let (resolved, _, enhancements) =
+        workspace::extract_sources(&sources, workers, enhancement.config(), |count| {
+            parsed += count;
+            progress(CallGraphProgress {
+                phase: CallGraphPhase::ExtractingCalls,
+                current: parsed,
+                total: sources.len(),
+            });
+        });
+    for facts in enhancements {
+        enhancement.apply_file_enhancements(facts);
+    }
     let graph = identity::merge(graph, resolved);
     progress(CallGraphProgress {
         phase: CallGraphPhase::LinkingModules,

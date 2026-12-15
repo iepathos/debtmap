@@ -437,10 +437,21 @@ fn resolution_cache_obeys_its_byte_budget() {
     assert!(disabled.reexports.is_empty());
 
     RESOLUTION_BUDGET.store(1, Ordering::Relaxed);
-    RESOLUTION_USED.store(0, Ordering::Relaxed);
     let tiny = index("struct Ty;");
     let _ = tiny.resolve_paths(&path, &root(&tiny));
     assert!(tiny.resolved_paths.is_empty());
+
+    RESOLUTION_BUDGET.store(100, Ordering::Relaxed);
+    let first = WorkspaceIndex::default();
+    assert!(first.reserve_resolved(80));
+    assert!(!first.reserve_resolved(80));
+    first.release_resolved();
+    assert!(first.reserve_resolved(80));
+    let second = WorkspaceIndex::default();
+    assert!(
+        second.reserve_resolved(80),
+        "a full index must not consume another index's budget"
+    );
 
     set_resolution_cache_mb(DEFAULT_RESOLUTION_CACHE_MB);
     let cached = index("struct Ty;");

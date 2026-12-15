@@ -162,6 +162,21 @@ impl CrossModuleTracker {
         Ok(())
     }
 
+    /// No module facts. Used when cross-module analysis is disabled.
+    pub(crate) fn empty_facts(file_path: &Path) -> ModuleFileFacts {
+        ModuleFileFacts {
+            boundary: ModuleBoundary {
+                module_path: String::new(),
+                file_path: file_path.to_path_buf(),
+                parent_module: None,
+                submodules: HashSet::new(),
+                public_exports: Vector::new(),
+            },
+            calls: Vec::new(),
+            imports: Vec::new(),
+        }
+    }
+
     /// Module facts of one file, independent of facts from other files.
     pub(crate) fn file_facts(&self, file_path: &Path, ast: &File) -> ModuleFileFacts {
         let module_path = self.infer_module_path(file_path);

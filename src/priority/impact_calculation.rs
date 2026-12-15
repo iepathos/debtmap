@@ -4,7 +4,9 @@
 //! to reduce complexity and improve testability.
 
 use super::{DebtType, FileDebtItem, UnifiedDebtItem};
-use foldhash::{HashMap, HashMapExt, HashSet};
+#[cfg(test)]
+use foldhash::HashMapExt;
+use foldhash::{HashMap, HashSet};
 use std::path::PathBuf;
 
 /// Accumulated metrics from function-level debt items.

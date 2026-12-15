@@ -11,6 +11,7 @@
 //! - Different implementations for CLI vs TUI
 //! - Pure guards that don't need environments
 
+#[cfg(test)]
 use foldhash::HashMapExt;
 use std::io;
 use std::path::Path;

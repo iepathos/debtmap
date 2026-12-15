@@ -1,5 +1,7 @@
 use anyhow::Result;
-use foldhash::{HashMap, HashMapExt, HashSet};
+#[cfg(test)]
+use foldhash::HashMapExt;
+use foldhash::{HashMap, HashSet};
 
 use crate::comparison::location_matcher::LocationMatcher;
 use crate::comparison::types::*;

@@ -8,7 +8,9 @@ use crate::analyzers::trait_implementation_tracker::{
 };
 use crate::collections::{HashMap, HashSet, Vector};
 use crate::priority::call_graph::FunctionId;
-use foldhash::{HashMapExt, HashSetExt};
+use foldhash::HashMapExt;
+#[cfg(test)]
+use foldhash::HashSetExt;
 use std::sync::Arc;
 
 /// Method resolution order following Rust's rules

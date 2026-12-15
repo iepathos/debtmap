@@ -14,6 +14,7 @@ use crate::core::{
     FunctionMetrics, Language, Priority,
 };
 use crate::extraction::types::{ExtractedFileData, ExtractedFunctionData, PurityLevel};
+#[cfg(test)]
 use foldhash::HashMapExt;
 use std::path::Path;
 

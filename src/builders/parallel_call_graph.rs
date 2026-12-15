@@ -175,6 +175,8 @@ use foldhash::{HashMap, HashMapExt};
 ///
 /// * `base_graph` - Base call graph from function metrics
 /// * `extracted` - Pre-extracted file data from unified extraction phase
+/// * `parallel` - `false` honors `--no-parallel` and resolves Rust on one worker
+/// * `jobs` - requested worker count; `0` uses the current Rayon pool size
 ///
 /// # Returns
 ///
@@ -182,6 +184,8 @@ use foldhash::{HashMap, HashMapExt};
 pub fn build_call_graph_from_extracted(
     base_graph: CallGraph,
     extracted: &HashMap<PathBuf, ExtractedFileData>,
+    parallel: bool,
+    jobs: usize,
 ) -> (CallGraph, HashSet<FunctionId>, HashSet<FunctionId>) {
     use crate::priority::call_graph::CallType as GraphCallType;
 
@@ -191,7 +195,9 @@ pub fn build_call_graph_from_extracted(
         available: rust_snapshots,
         framework_exclusions,
         function_pointer_used,
-    } = crate::analyzers::rust_resolution::cached::extract_with_enhancement(extracted);
+    } = crate::analyzers::rust_resolution::cached::extract_with_enhancement(
+        extracted, parallel, jobs,
+    );
     let callee_index = CalleeResolutionIndex::from_sorted_extracted(&sorted_extracted);
     let mut final_graph = base_graph;
 
@@ -615,7 +621,7 @@ mod extracted_call_resolution_tests {
             outcome,
             crate::priority::call_graph::ResolutionOutcome::Unresolved { .. }
         ));
-        let (graph, _, _) = build_call_graph_from_extracted(CallGraph::new(), &extracted);
+        let (graph, _, _) = build_call_graph_from_extracted(CallGraph::new(), &extracted, true, 0);
         let entry_id = FunctionId::new(first, "entry".to_string(), 1);
         assert!(graph.get_callees_exact(&entry_id).is_empty());
         assert_eq!(graph.edge_evidence().count(), 0);
@@ -695,7 +701,7 @@ mod extracted_call_resolution_tests {
             ),
         ]);
 
-        let (graph, _, _) = build_call_graph_from_extracted(CallGraph::new(), &extracted);
+        let (graph, _, _) = build_call_graph_from_extracted(CallGraph::new(), &extracted, true, 0);
         let entry_id = FunctionId::new(caller.clone(), "entry".to_string(), 5);
         let callees = graph.get_callees_exact(&entry_id);
         let callee_names: Vec<_> = callees.iter().map(|id| id.name.as_str()).collect();
@@ -725,7 +731,7 @@ mod extracted_call_resolution_tests {
         base_graph.add_function_with_roles(function_id.clone(), roles, 1, 2);
         let extracted = extracted_files(vec![(path, vec![function("main", "main", 1)])]);
 
-        let (graph, _, _) = build_call_graph_from_extracted(base_graph, &extracted);
+        let (graph, _, _) = build_call_graph_from_extracted(base_graph, &extracted, true, 0);
 
         assert_eq!(graph.nodes[&function_id].roles, roles);
     }
@@ -747,7 +753,7 @@ mod extracted_call_resolution_tests {
             ],
         )]);
 
-        let (graph, _, _) = build_call_graph_from_extracted(CallGraph::new(), &extracted);
+        let (graph, _, _) = build_call_graph_from_extracted(CallGraph::new(), &extracted, true, 0);
         let caller = FunctionId::new(path.clone(), "First.run".to_string(), 1);
         let callees = graph.get_callees_exact(&caller);
         let evidence: Vec<_> = graph.edge_evidence().collect();

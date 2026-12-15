@@ -1,22 +1,30 @@
 //! Two-pass collection. Only owned records survive an active parsing batch.
 use super::super::types::TraitBoundFact;
 use super::*;
+use std::sync::Arc;
+
+pub(crate) type KnownPaths = Arc<HashMap<PathBuf, Vec<PathBuf>>>;
+
+/// Normalize each path once. Workers share the map instead of rebuilding it.
+pub(crate) fn share_known(paths: impl IntoIterator<Item = PathBuf>) -> KnownPaths {
+    let mut known = HashMap::<_, Vec<_>>::new();
+    for path in paths {
+        known
+            .entry(modules::normalize_module_path(&path))
+            .or_default()
+            .push(path);
+    }
+    Arc::new(known)
+}
 
 pub(crate) struct DeclarationCollector {
     index: WorkspaceIndex,
-    known: HashMap<PathBuf, Vec<PathBuf>>,
+    known: KnownPaths,
     edges: Vec<(PathBuf, PathBuf, Vec<String>)>,
 }
 
 impl DeclarationCollector {
-    pub fn new(paths: HashSet<PathBuf>) -> Self {
-        let mut known = HashMap::<_, Vec<_>>::new();
-        for path in paths {
-            known
-                .entry(modules::normalize_module_path(&path))
-                .or_default()
-                .push(path);
-        }
+    pub fn new(known: KnownPaths) -> Self {
         Self {
             index: WorkspaceIndex::default(),
             known,
@@ -52,14 +60,18 @@ impl DeclarationCollector {
     }
 
     pub fn finish(mut self) -> WorkspaceIndex {
-        let known = self.known.into_values().flatten().collect();
+        let known = self.known.values().flatten().cloned().collect();
         self.index.establish_modules(known, self.edges);
         self.index.index_workspace_membership();
         self.index.rebase_declarations();
         self.index.index_module_files();
         self.index.index_declarations();
         self.index.finish_callables();
+        // Path memos store the pre-rebase module context, so they are stale.
+        // Reexport memos are keyed by workspace and the logical path, which
+        // rebase does not change, and later files still look them up.
         self.index.resolved_paths.clear();
+        self.index.release_resolved();
         self.index
     }
 }

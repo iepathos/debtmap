@@ -6,7 +6,7 @@
 
 use crate::core::FunctionMetrics;
 use crate::priority::call_graph::{CallGraph, FunctionId};
-use foldhash::{HashMap, HashMapExt};
+use foldhash::HashMap;
 
 /// Populate call graph data into function metrics
 ///

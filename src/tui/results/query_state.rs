@@ -12,6 +12,7 @@
 
 use super::{filter::Filter, search::SearchState, sort::SortCriteria};
 use crate::priority::UnifiedAnalysis;
+#[cfg(test)]
 use foldhash::HashSetExt;
 
 /// Manages filtering, sorting, and search state.
