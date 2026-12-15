@@ -224,7 +224,7 @@ impl WorkspaceIndex {
         }
         let reserved = self
             .reserved
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
                 let next = used.saturating_add(bytes);
                 (next <= budget).then_some(next)
             })
