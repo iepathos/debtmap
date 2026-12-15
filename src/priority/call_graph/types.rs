@@ -192,12 +192,21 @@ fn path_bytes(path: &Path) -> usize {
 fn reserve_canonical(cost: usize) -> bool {
     let budget = CANONICAL_BUDGET.load(AtomicOrdering::Relaxed);
     budget > 0
-        && CANONICAL_USED
-            .try_update(AtomicOrdering::Relaxed, AtomicOrdering::Relaxed, |used| {
-                let next = used.saturating_add(cost);
-                (next <= budget).then_some(next)
-            })
-            .is_ok()
+        && update_usize(&CANONICAL_USED, |used| {
+            let next = used.saturating_add(cost);
+            (next <= budget).then_some(next)
+        })
+}
+
+/// Reserve atomically. `Atomic::try_update` is newer than the MSRV, and
+/// `fetch_update` is only deprecated against the newest toolchain.
+#[allow(deprecated)]
+fn update_usize(
+    used: &std::sync::atomic::AtomicUsize,
+    update: impl Fn(usize) -> Option<usize>,
+) -> bool {
+    used.fetch_update(AtomicOrdering::Relaxed, AtomicOrdering::Relaxed, update)
+        .is_ok()
 }
 
 fn split_owner(language: Language, qualified_name: &str) -> (Option<String>, String) {

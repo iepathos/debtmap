@@ -397,7 +397,9 @@
                 "reasoning",
                 "ripple",
                 "verification_gap",
-                "side_effects"
+                "side_effects",
+                "rework",
+                "proven_edits"
               ],
               "properties": {
                 "unit_tokens": {
@@ -419,6 +421,12 @@
                   "type": "number"
                 },
                 "side_effects": {
+                  "type": "number"
+                },
+                "rework": {
+                  "type": "number"
+                },
+                "proven_edits": {
                   "type": "number"
                 }
               }
@@ -507,6 +515,64 @@
                       "type": "number"
                     }
                   }
+                }
+              }
+            },
+            "churn": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "required": [
+                "window_days",
+                "llm_edits",
+                "fixes_after_llm_edit",
+                "fix_burst",
+                "fix_burst_group",
+                "proven_llm_edits"
+              ],
+              "properties": {
+                "window_days": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "llm_edits": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "fixes_after_llm_edit": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reverts_of_llm_edits": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "fix_burst": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "fix_burst_group": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "corroborated_fixes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "cross_scope_fixes": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "proven_llm_edits": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             }
@@ -688,24 +754,47 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["file", "line", "debt_type", "decision"],
+            "required": [
+              "file",
+              "line",
+              "debt_type",
+              "decision"
+            ],
             "properties": {
-              "file": { "type": "string" },
-              "line": { "$ref": "#/$defs/nonNegativeInteger" },
-              "function": { "type": "string" },
-              "debt_type": { "type": "string" },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "$ref": "#/$defs/nonNegativeInteger"
+              },
+              "function": {
+                "type": "string"
+              },
+              "debt_type": {
+                "type": "string"
+              },
               "decision": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["kind", "directive_line"],
+                "required": [
+                  "kind",
+                  "directive_line"
+                ],
                 "properties": {
                   "kind": {
-                    "enum": ["same_line", "next_line", "function", "block"]
+                    "enum": [
+                      "same_line",
+                      "next_line",
+                      "function",
+                      "block"
+                    ]
                   },
                   "directive_line": {
                     "$ref": "#/$defs/nonNegativeInteger"
                   },
-                  "reason": { "type": "string" }
+                  "reason": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -761,12 +850,24 @@
               "generated_code"
             ],
             "properties": {
-              "language": { "type": "string" },
-              "enabled": { "type": "boolean" },
-              "detect_complexity": { "type": "boolean" },
-              "detect_dead_code": { "type": "boolean" },
-              "detect_duplication": { "type": "boolean" },
-              "generated_code": { "type": "string" }
+              "language": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "detect_complexity": {
+                "type": "boolean"
+              },
+              "detect_dead_code": {
+                "type": "boolean"
+              },
+              "detect_duplication": {
+                "type": "boolean"
+              },
+              "generated_code": {
+                "type": "string"
+              }
             }
           }
         },
@@ -1002,10 +1103,18 @@
             "test_functions"
           ],
           "properties": {
-            "production_loc": { "$ref": "#/$defs/nonNegativeInteger" },
-            "test_loc": { "$ref": "#/$defs/nonNegativeInteger" },
-            "production_functions": { "$ref": "#/$defs/nonNegativeInteger" },
-            "test_functions": { "$ref": "#/$defs/nonNegativeInteger" }
+            "production_loc": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            },
+            "test_loc": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            },
+            "production_functions": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            },
+            "test_functions": {
+              "$ref": "#/$defs/nonNegativeInteger"
+            }
           }
         }
       }
