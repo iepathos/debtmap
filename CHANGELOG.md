@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **CRAP metric** - Change Risk Anti-Patterns score on function items (JSON v4, LLM markdown, CLI coverage sections); configure coverage basis via `[crap] coverage_source` (`direct` or `transitive`).
+
 ### Changed
 
 - **YAML uses serde-saphyr** - Diagnostic YAML is serialized with serde-saphyr instead of unmaintained `serde_yaml` / `unsafe-libyaml` (RUSTSEC-2024-0449). No `serde_yaml` or `serde_yml` dependency remains.

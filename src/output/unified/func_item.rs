@@ -399,7 +399,10 @@ pub struct FunctionMetricsOutput {
     /// This fallback is an estimate, not evidence that this function executed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transitive_coverage: Option<f64>,
-    /// CRAP score (`cc² · (1 − cov)³ + cc`); omitted when no coverage data was provided.
+    /// CRAP score (`cc² · (1 − cov)³ + cc`).
+    ///
+    /// Populated only when v4 metric fields are enabled for the export path and coverage
+    /// data was provided; legacy v3 JSON omits this field even when LCOV is present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crap: Option<f64>,
 }

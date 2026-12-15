@@ -17,12 +17,12 @@ pub fn format_coverage_section(
         return;
     }
 
-    if let Some(ref trans_cov) = item.transitive_coverage {
-        let coverage_pct = trans_cov.direct * 100.0;
-        let crap = crate::risk::crap::crap_for_item(
-            item,
-            crate::config::get_crap_config().coverage_source,
-        );
+    if let Some(trans_cov) = &item.transitive_coverage {
+        let basis = crate::config::get_crap_config().coverage_source;
+        let coverage_pct = crate::risk::crap::item_coverage(item, basis)
+            .map(|ratio| ratio * 100.0)
+            .unwrap_or(0.0);
+        let crap = crate::risk::crap::crap_for_item(item, basis);
 
         writeln!(
             output,
@@ -48,7 +48,7 @@ pub fn format_coverage_section(
 
 fn coverage_summary(percentage: f64, crap: Option<f64>) -> String {
     match crap {
-        Some(score) => format!("{percentage:.1}% coverage (CRAP: {score:.1})"),
+        Some(score) => format!("{percentage:.1}% coverage CRAP: {score:.1}"),
         None => format!("{percentage:.1}% coverage"),
     }
 }
@@ -274,7 +274,7 @@ mod tests {
     fn coverage_summary_includes_crap_when_present() {
         assert_eq!(
             coverage_summary(40.0, Some(18.5)),
-            "40.0% coverage (CRAP: 18.5)"
+            "40.0% coverage CRAP: 18.5"
         );
         assert_eq!(coverage_summary(40.0, None), "40.0% coverage");
     }
