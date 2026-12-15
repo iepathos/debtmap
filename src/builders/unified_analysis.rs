@@ -158,6 +158,8 @@ pub fn perform_unified_analysis_with_options(
         parallel: options.parallel,
         jobs: options.jobs,
         extracted_data: options.extracted_data,
+        // Arc clone: the map of facts stays on the results for anything that
+        // still reads it, while this stage owns the copy it hands downstream.
         js_facts: options.results.js_facts.clone(),
         reference_time: options.reference_time,
     });
@@ -202,7 +204,12 @@ fn build_call_graph_stage(
     let (framework_exclusions, function_pointer_used_functions) =
         build_rust_call_graph(&mut call_graph, &options)?;
     add_framework_role_evidence(&mut call_graph, &framework_exclusions);
-    process_js_ts_call_graph(results, options.project_path, &mut call_graph);
+    process_js_ts_call_graph(
+        results,
+        options.project_path,
+        &mut call_graph,
+        options.parallel,
+    );
     super::go_call_resolution::add_resolved_calls(&mut call_graph, &results.complexity.metrics);
     super::solidity_call_resolution::add_resolved_calls(
         &mut call_graph,
@@ -287,6 +294,7 @@ fn process_js_ts_call_graph(
     results: &AnalysisResults,
     project_path: &Path,
     call_graph: &mut CallGraph,
+    parallel: bool,
 ) {
     let js_ts_files = collect_js_ts_files(results);
     if js_ts_files.is_empty() {
@@ -305,6 +313,7 @@ fn process_js_ts_call_graph(
         call_graph,
         Some(&js_ts_files),
         &results.js_facts,
+        parallel,
     ) {
         warn!("Failed to process TypeScript call graph: {}", e);
     }

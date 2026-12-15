@@ -671,12 +671,15 @@ fn analyze_file_content_with_config(
     };
 
     let language = Language::from_path(path);
-    let analyzer = get_analyzer_for_mode(
+    let mut analyzer = get_analyzer_for_mode(
         language,
         generated_mode,
         nix_generated_mode,
         solidity_config,
     );
+    if std::env::var("DEBTMAP_NO_GOD_OBJECT").is_ok() {
+        analyzer.set_detect_god_object(false);
+    }
 
     let ast = analyzer
         .parse(content, path.to_path_buf())

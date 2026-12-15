@@ -138,17 +138,24 @@ fn analyze_js_ts_god_object(path: &Path, content: &str) -> Option<GodObjectAnaly
         content,
         &extract_function_outlines(&ast),
         extract_classes(&ast).len(),
+        &ast,
     )
+}
+
+fn module_structure_from_ast(
+    ast: &crate::core::ast::TypeScriptAst,
+) -> crate::analysis::module_structure::ModuleStructure {
+    crate::analysis::module_structure::structure_from_ast(ast)
 }
 
 /// God object analysis of a parsed JS/TS file from its functions and class count.
 pub(crate) fn js_ts_god_object(
-    path: &Path,
+    _path: &Path,
     content: &str,
     functions: &[JsFunctionMetrics],
     class_count: usize,
+    ast: &crate::core::ast::TypeScriptAst,
 ) -> Option<GodObjectAnalysis> {
-    let language = crate::core::Language::from_path(path);
     let production_functions: Vec<_> = functions.iter().filter(|func| !func.is_test).collect();
     let function_count = production_functions.len();
     let total_lines = content.lines().count();
@@ -216,14 +223,7 @@ pub(crate) fn js_ts_god_object(
         responsibilities,
         responsibility_method_counts,
         purity_distribution: None,
-        module_structure: Some(match language {
-            crate::core::Language::TypeScript => {
-                crate::analysis::ModuleStructureAnalyzer::new_typescript()
-                    .analyze_typescript_file(content, path)
-            }
-            _ => crate::analysis::ModuleStructureAnalyzer::new_javascript()
-                .analyze_javascript_file(content, path),
-        }),
+        module_structure: Some(module_structure_from_ast(ast)),
         detection_type: if class_count == 0 {
             DetectionType::GodFile
         } else {

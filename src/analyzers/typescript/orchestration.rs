@@ -13,14 +13,19 @@ use crate::complexity::threshold_manager::ComplexityThresholds;
 use crate::core::FileMetrics;
 use crate::core::ast::TypeScriptAst;
 use crate::organization::god_object::GodObjectAnalysis;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-/// Analyze a TypeScript/JavaScript file and return file metrics
+/// Analyze a TypeScript/JavaScript file and return file metrics.
+///
+/// `detect_god_object` skips the god-object pass (`--no-god-object`). The
+/// closure form exists so a caller can decide after seeing the file without
+/// this function reaching into global config.
 pub fn analyze_typescript_file(
     ast: &TypeScriptAst,
     threshold: u32,
     enhanced_thresholds: &ComplexityThresholds,
     enable_functional_analysis: bool,
+    detect_god_object: bool,
 ) -> FileMetrics {
     let start = std::time::Instant::now();
 
@@ -64,13 +69,21 @@ pub fn analyze_typescript_file(
     }
 
     let facts = JsFileFacts {
-        call_graph: ModuleCallFacts::from_ast(ast),
-        god_object: js_ts_god_object(
-            &ast.path,
-            &ast.source,
-            &analysis_result.js_functions,
-            extract_classes(ast).len(),
-        ),
+        call_graph: Mutex::new(Some(ModuleCallFacts::from_ast(ast))),
+        god_object: if detect_god_object {
+            GodObjectFacts::Analyzed(
+                js_ts_god_object(
+                    &ast.path,
+                    &ast.source,
+                    &analysis_result.js_functions,
+                    extract_classes(ast).len(),
+                    ast,
+                )
+                .map(Box::new),
+            )
+        } else {
+            GodObjectFacts::Skipped
+        },
     };
     FileMetrics {
         js_facts: Some(Arc::new(facts)),
@@ -86,11 +99,31 @@ pub fn analyze_typescript_file(
     }
 }
 
+/// Whether god-object analysis ran while the file was parsed.
+#[derive(Debug)]
+pub(crate) enum GodObjectFacts {
+    /// `--no-god-object`: nothing was computed, and later phases must not either.
+    Skipped,
+    /// Computed from the already-parsed tree. `None` means the file is small.
+    /// Boxed: `GodObjectAnalysis` is much larger than `Skipped`.
+    Analyzed(Option<Box<GodObjectAnalysis>>),
+}
+
 /// Facts later phases need from a JS/TS file, extracted while its tree is parsed.
 #[derive(Debug)]
 pub struct JsFileFacts {
-    pub(crate) call_graph: ModuleCallFacts,
-    pub(crate) god_object: Option<GodObjectAnalysis>,
+    /// Taken by the call-graph phase so the extracted graph is not retained
+    /// next to the merged project graph. `Mutex` lets that phase clear it
+    /// through the shared `Arc`.
+    pub(crate) call_graph: Mutex<Option<ModuleCallFacts>>,
+    pub(crate) god_object: GodObjectFacts,
+}
+
+impl JsFileFacts {
+    /// Take the extracted call graph, leaving it empty for later phases.
+    pub(crate) fn take_call_graph(&self) -> Option<ModuleCallFacts> {
+        self.call_graph.lock().ok().and_then(|mut slot| slot.take())
+    }
 }
 
 #[cfg(test)]
@@ -152,8 +185,13 @@ mod tests {
             for (name, snippet, start, end) in cases {
                 let source = format!("\n\n{snippet}\nfunction neighbor() {{}}\n");
                 let ast = parse_source(&source, &PathBuf::from("bounds.ts"), variant).unwrap();
-                let result =
-                    analyze_typescript_file(&ast, 10, &ComplexityThresholds::default(), false);
+                let result = analyze_typescript_file(
+                    &ast,
+                    10,
+                    &ComplexityThresholds::default(),
+                    false,
+                    true,
+                );
                 // Preserve the current JavaScript class-field display name.
                 let expected_name =
                     if variant == JsLanguageVariant::JavaScript && name == "Box::field" {
@@ -195,7 +233,8 @@ mod tests {
             JsLanguageVariant::TypeScript,
         )
         .unwrap();
-        let result = analyze_typescript_file(&ast, 10, &ComplexityThresholds::default(), false);
+        let result =
+            analyze_typescript_file(&ast, 10, &ComplexityThresholds::default(), false, true);
         let function = result
             .complexity
             .functions
@@ -216,7 +255,7 @@ function hello(name) {
         let ast = parse_source(source, &path, JsLanguageVariant::JavaScript).unwrap();
         let thresholds = ComplexityThresholds::from_preset(ThresholdPreset::Balanced);
 
-        let result = analyze_typescript_file(&ast, 10, &thresholds, false);
+        let result = analyze_typescript_file(&ast, 10, &thresholds, false, true);
 
         assert_eq!(result.path, path);
         assert!(result.total_lines > 0);
@@ -242,7 +281,7 @@ function complex(a, b, c) {
         let ast = parse_source(source, &path, JsLanguageVariant::JavaScript).unwrap();
         let thresholds = ComplexityThresholds::from_preset(ThresholdPreset::Balanced);
 
-        let result = analyze_typescript_file(&ast, 10, &thresholds, false);
+        let result = analyze_typescript_file(&ast, 10, &thresholds, false, true);
 
         // Should detect the complex function
         assert!(!result.complexity.functions.is_empty());
@@ -268,7 +307,7 @@ const getUser = (id: number): User => {
         let ast = parse_source(source, &path, JsLanguageVariant::TypeScript).unwrap();
         let thresholds = ComplexityThresholds::from_preset(ThresholdPreset::Balanced);
 
-        let result = analyze_typescript_file(&ast, 10, &thresholds, false);
+        let result = analyze_typescript_file(&ast, 10, &thresholds, false, true);
 
         assert_eq!(result.path, path);
     }

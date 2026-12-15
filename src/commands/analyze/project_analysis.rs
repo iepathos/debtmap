@@ -474,9 +474,15 @@ fn build_analysis_results(
         dependencies,
         duplications,
         file_contexts,
+        // `Arc::clone` copies the pointer, not the facts. File metrics keep
+        // their handle; the call-graph phase drops the extracted graph after use.
         js_facts: file_metrics
             .iter()
-            .filter_map(|m| Some((m.path.clone(), m.js_facts.clone()?)))
+            .filter_map(|m| {
+                m.js_facts
+                    .as_ref()
+                    .map(|facts| (m.path.clone(), std::sync::Arc::clone(facts)))
+            })
             .collect(),
     }
 }
