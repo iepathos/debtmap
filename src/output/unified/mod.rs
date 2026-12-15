@@ -267,6 +267,16 @@ pub fn convert_to_unified_format(
     convert_analysis(analysis, include_scoring_details, false)
 }
 
+/// Like [`convert_to_unified_format`] but includes v4-only metric fields (for example CRAP).
+///
+/// Used by LLM markdown and other non-JSON outputs that are not bound to the v3 schema.
+pub fn convert_to_unified_format_with_v4_metrics(
+    analysis: &crate::priority::UnifiedAnalysis,
+    include_scoring_details: bool,
+) -> UnifiedOutput {
+    convert_analysis(analysis, include_scoring_details, true)
+}
+
 fn convert_analysis(
     analysis: &crate::priority::UnifiedAnalysis,
     include_scoring_details: bool,
@@ -630,5 +640,27 @@ mod dampening_tests {
             12.0, // 15 * 0.8
             "dampened_cyclomatic should be cyclomatic * dampening_factor"
         );
+    }
+
+    #[test]
+    fn include_v4_fields_controls_crap_metric() {
+        use crate::output::unified::func_item::FunctionDebtItemOutput;
+        use crate::priority::TransitiveCoverage;
+        use crate::risk::crap::crap_score;
+
+        let mut item = create_test_item_with_complexity(10, 5, 1.0);
+        item.transitive_coverage = Some(TransitiveCoverage {
+            direct: 0.5,
+            transitive: 0.8,
+            propagated_from: vec![],
+            uncovered_lines: vec![11],
+        });
+        item.unified_score.has_coverage_data = true;
+
+        let legacy = FunctionDebtItemOutput::from_function_item_with_v4(&item, false, false);
+        assert!(legacy.metrics.crap.is_none());
+
+        let v4 = FunctionDebtItemOutput::from_function_item_with_v4(&item, false, true);
+        assert_eq!(v4.metrics.crap, Some(round_score(crap_score(10, 0.5))));
     }
 }

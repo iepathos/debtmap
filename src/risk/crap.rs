@@ -28,9 +28,13 @@ pub enum CoverageBasis {
     Transitive,
 }
 
-/// `[crap]` configuration section.
+/// `[crap]` configuration section (TOML key `crap`).
+///
+/// Controls how CRAP and related coverage metrics choose a coverage ratio.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CrapConfig {
+    /// Coverage ratio used for CRAP: `direct` (LCOV on this function) or `transitive`
+    /// (direct when positive, otherwise callee-based estimate). Default: `direct`.
     #[serde(default)]
     pub coverage_source: CoverageBasis,
 }
