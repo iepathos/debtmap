@@ -70,7 +70,7 @@ max_lines = 500
 max_complexity = 150
 
 [languages]
-enabled = ["rust", "python", "javascript", "typescript", "go", "solidity"]
+enabled = ["rust", "python", "javascript", "typescript", "go", "solidity", "nix"]
 
 [languages.rust]
 detect_dead_code = false
@@ -94,6 +94,12 @@ detect_duplication = true
 
 [languages.go]
 detect_dead_code = true
+detect_complexity = true
+detect_duplication = true
+generated_code = "suppress_debt"
+
+[languages.nix]
+detect_dead_code = false
 detect_complexity = true
 detect_duplication = true
 generated_code = "suppress_debt"

@@ -1,8 +1,8 @@
 use crate::analyzers::nix::parser::{node_line, node_text};
 use crate::analyzers::nix::types::{NixAnalysis, NixFunction};
 use crate::analyzers::syntax_tree::{self, Scope, Visitor, children, function_length};
+use crate::core::Language;
 use crate::core::ast::NixAst;
-use std::path::Path;
 use tree_sitter::Node;
 
 pub fn analyze_ast(ast: &NixAst) -> NixAnalysis {
@@ -61,7 +61,8 @@ fn build_function(decl: Node, lambda: Node, name: String, ast: &NixAst) -> NixFu
 
     NixFunction {
         visibility: Some("public".to_string()),
-        is_test: is_test_file(&ast.path) || is_test_function(&name),
+        is_test: crate::analysis::role_policy::is_test_path(&ast.path, Language::Nix)
+            || is_test_function(&name),
         name,
         file: ast.path.clone(),
         line: node_line(&decl),
@@ -74,12 +75,40 @@ fn build_function(decl: Node, lambda: Node, name: String, ast: &NixAst) -> NixFu
 
 pub(crate) fn binding_name(binding: Node, ast: &NixAst, prefix: &str) -> Option<String> {
     let path = binding.child_by_field_name("attrpath")?;
-    let text = node_text(&path, &ast.source);
+    let text = attrpath_name(path, ast)?;
     Some(if prefix.is_empty() {
-        text.to_string()
+        text
     } else {
         format!("{prefix}.{text}")
     })
+}
+
+fn attrpath_name(path: Node, ast: &NixAst) -> Option<String> {
+    let segments: Vec<_> = children(path)
+        .into_iter()
+        .filter(|child| child.is_named())
+        .map(|child| attr_segment(child, ast))
+        .collect();
+    (!segments.is_empty()).then(|| segments.join("."))
+}
+
+fn attr_segment(attr: Node, ast: &NixAst) -> String {
+    if attr.kind() == "string_expression" {
+        plain_string_attr(attr, ast)
+    } else {
+        node_text(&attr, &ast.source).to_string()
+    }
+}
+
+fn plain_string_attr(attr: Node, ast: &NixAst) -> String {
+    let text = node_text(&attr, &ast.source);
+    let has_interpolation = children(attr)
+        .iter()
+        .any(|child| child.kind() == "interpolation");
+    if has_interpolation {
+        return text.to_string();
+    }
+    text.trim_matches('"').to_string()
 }
 
 pub(crate) fn binding_value(binding: Node) -> Option<Node> {
@@ -101,22 +130,11 @@ fn innermost_body(lambda: Node) -> Node {
     }
 }
 
-fn file_stem(path: &Path) -> String {
+fn file_stem(path: &std::path::Path) -> String {
     path.file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or("module")
         .to_string()
-}
-
-fn is_test_file(path: &Path) -> bool {
-    let in_tests_dir = path
-        .parent()
-        .is_some_and(|dir| dir.components().any(|part| part.as_os_str() == "tests"));
-    let named_test = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with("-test.nix") || name.starts_with("test"));
-    in_tests_dir || named_test
 }
 
 fn is_test_function(name: &str) -> bool {
@@ -373,8 +391,30 @@ stdenv.mkDerivation {
         assert!(find(&analysis, "checks.x86_64-linux.smoke").is_test);
         assert!(!find(&analysis, "build").is_test);
         assert!(analyze("{ f = x: x; }", "nixos/tests/foo.nix").functions[0].is_test);
+        assert!(analyze("{ f = x: x; }", "test/foo.nix").functions[0].is_test);
+        assert!(analyze("{ f = x: x; }", "src/__tests__/foo.nix").functions[0].is_test);
         assert!(analyze("{ f = x: x; }", "foo-test.nix").functions[0].is_test);
+        assert!(analyze("{ f = x: x; }", "foo_test.nix").functions[0].is_test);
+        assert!(analyze("{ f = x: x; }", "test-foo.nix").functions[0].is_test);
+        assert!(analyze("{ f = x: x; }", "test_foo.nix").functions[0].is_test);
+        assert!(analyze("{ f = x: x; }", "test.nix").functions[0].is_test);
         assert!(!analyze("{ f = x: x; }", "foo.nix").functions[0].is_test);
+        assert!(!analyze("{ f = x: x; }", "testers.nix").functions[0].is_test);
+        assert!(!analyze("{ f = x: x; }", "testing.nix").functions[0].is_test);
+    }
+
+    #[test]
+    fn test_quoted_attrpath_strips_plain_strings() {
+        let source = r#"{
+  "my.attr" = x: x;
+  "plain" = y: y;
+  ${"dyn"} = z: z;
+}"#;
+        let analysis = analyze(source, "x.nix");
+        let names: Vec<_> = analysis.functions.iter().map(|f| f.name.as_str()).collect();
+
+        assert_eq!(names, vec!["my.attr", "plain", "${\"dyn\"}"]);
+        assert!(!find(&analysis, "my.attr").is_test);
     }
 
     #[test]

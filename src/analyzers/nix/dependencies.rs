@@ -6,14 +6,60 @@ use crate::core::{Dependency, DependencyKind};
 use tree_sitter::Node;
 
 pub fn extract_dependencies(ast: &NixAst) -> Vec<Dependency> {
-    let mut names = collect_dependencies(ast.tree.root_node(), ast, "");
+    let count_flake_inputs = counts_flake_inputs(ast);
+    let mut names = collect_dependencies(ast.tree.root_node(), ast, "", count_flake_inputs);
     names.sort();
     names.dedup();
     names.into_iter().map(import_dependency).collect()
 }
 
-fn collect_dependencies(node: Node, ast: &NixAst, prefix: &str) -> Vec<String> {
-    let current = path_dependency(node, ast).or_else(|| flake_input_url(node, ast, prefix));
+fn counts_flake_inputs(ast: &NixAst) -> bool {
+    is_flake_file(&ast.path) || root_attrset_has_outputs(ast)
+}
+
+fn is_flake_file(path: &std::path::Path) -> bool {
+    path.file_name().is_some_and(|name| name == "flake.nix")
+}
+
+fn root_attrset_has_outputs(ast: &NixAst) -> bool {
+    let Some(expression) = root_expression(ast.tree.root_node()) else {
+        return false;
+    };
+    let attrset = unwrap_parens(expression);
+    if !matches!(
+        attrset.kind(),
+        "attrset_expression" | "rec_attrset_expression" | "let_attrset_expression"
+    ) {
+        return false;
+    }
+    children(attrset)
+        .into_iter()
+        .find(|child| child.kind() == "binding_set")
+        .is_some_and(|set| {
+            children(set).into_iter().any(|child| {
+                child.kind() == "binding"
+                    && binding_name(child, ast, "").is_some_and(|name| name == "outputs")
+            })
+        })
+}
+
+fn root_expression(root: Node) -> Option<Node> {
+    children(root)
+        .into_iter()
+        .find(|child| child.is_named() && child.kind() != "comment")
+}
+
+fn collect_dependencies(
+    node: Node,
+    ast: &NixAst,
+    prefix: &str,
+    count_flake_inputs: bool,
+) -> Vec<String> {
+    let current = path_dependency(node, ast).or_else(|| {
+        count_flake_inputs
+            .then(|| flake_input_url(node, ast, prefix))
+            .flatten()
+    });
     let next_prefix = binding_name(node, ast, prefix)
         .filter(|_| node.kind() == "binding")
         .unwrap_or_else(|| prefix.to_string());
@@ -21,9 +67,9 @@ fn collect_dependencies(node: Node, ast: &NixAst, prefix: &str) -> Vec<String> {
     current
         .into_iter()
         .chain(
-            children(node)
-                .into_iter()
-                .flat_map(|child| collect_dependencies(child, ast, &next_prefix)),
+            children(node).into_iter().flat_map(|child| {
+                collect_dependencies(child, ast, &next_prefix, count_flake_inputs)
+            }),
         )
         .collect()
 }
@@ -99,12 +145,16 @@ mod tests {
     use crate::analyzers::nix::parser::parse_source;
     use std::path::PathBuf;
 
-    fn names(source: &str) -> Vec<String> {
-        let ast = parse_source(source, &PathBuf::from("flake.nix")).unwrap();
+    fn names_in(source: &str, file: &str) -> Vec<String> {
+        let ast = parse_source(source, &PathBuf::from(file)).unwrap();
         extract_dependencies(&ast)
             .into_iter()
             .map(|dep| dep.name)
             .collect()
+    }
+
+    fn names(source: &str) -> Vec<String> {
+        names_in(source, "flake.nix")
     }
 
     #[test]
@@ -141,6 +191,27 @@ mod tests {
                 "github:NixOS/nixpkgs",
                 "github:numtide/flake-utils",
             ]
+        );
+    }
+
+    #[test]
+    fn test_input_urls_outside_flakes_are_ignored() {
+        let source = r#"{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+  a = import ./x.nix;
+}"#;
+        assert_eq!(names_in(source, "overlay.nix"), vec!["./x.nix"]);
+    }
+
+    #[test]
+    fn test_outputs_attr_counts_inputs_outside_flake_filename() {
+        let source = r#"{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+  outputs = { self }: { };
+}"#;
+        assert_eq!(
+            names_in(source, "lib/flake.inc.nix"),
+            vec!["github:NixOS/nixpkgs"]
         );
     }
 
