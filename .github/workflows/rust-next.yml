@@ -45,10 +45,13 @@ jobs:
         with:
           toolchain: ${{ matrix.rust }}
 
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
+      # Schedule and workflow_dispatch never push the default branch, so the
+      # GitHub backend would not save. Local only installs mbx.
+      - name: Set up mbx
+        uses: jdx/mr-boxington-action@47ce49b32025d93a7a2f4570815afaa2b7092240 # v1.7.2
         with:
-          cache-bin: "false"
+          version: "2.1.0"
+          backend: local
 
       - name: Configure vendored OpenSSL prerequisites (Windows)
         if: runner.os == 'Windows'
@@ -63,7 +66,7 @@ jobs:
           "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
 
       - name: Run tests
-        run: cargo test --workspace
+        run: mbx test --workspace
 
   latest:
     name: Check latest dependencies
@@ -79,13 +82,16 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
+      # Schedule and workflow_dispatch never push the default branch, so the
+      # GitHub backend would not save. Local only installs mbx.
+      - name: Set up mbx
+        uses: jdx/mr-boxington-action@47ce49b32025d93a7a2f4570815afaa2b7092240 # v1.7.2
         with:
-          cache-bin: "false"
+          version: "2.1.0"
+          backend: local
 
       - name: Update dependencies to latest versions
         run: cargo update
 
       - name: Run tests
-        run: cargo test --workspace
+        run: mbx test --workspace
