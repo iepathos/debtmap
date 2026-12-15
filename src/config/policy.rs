@@ -341,7 +341,7 @@ generated_code = "exclude"
     }
 
     #[test]
-    fn generated_suppression_applies_to_all_six_languages() {
+    fn generated_suppression_applies_to_supported_languages() {
         let config: DebtmapConfig = toml::from_str(
             r#"
 [languages.rust]
@@ -356,6 +356,8 @@ generated_code = "suppress_debt"
 generated_code = "suppress_debt"
 [languages.solidity]
 vendor_code = "suppress_debt"
+[languages.nix]
+generated_code = "suppress_debt"
 "#,
         )
         .unwrap();
@@ -375,6 +377,9 @@ vendor_code = "suppress_debt"
                 Language::Solidity,
                 "// Generated. DO NOT EDIT\npragma solidity 0.8.20;",
             ),
+            ("Cargo.nix", Language::Nix, "{}"),
+            ("node-packages.nix", Language::Nix, "{}"),
+            ("overlay/node-env.nix", Language::Nix, "{}"),
         ];
 
         for (path, language, source) in fixtures {

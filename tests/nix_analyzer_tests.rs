@@ -15,9 +15,15 @@ fn fixture_path(relative: &str) -> PathBuf {
 
 fn analyze_fixture(relative: &str) -> debtmap::core::FileMetrics {
     let path = fixture_path(relative);
-    let content = fs::read_to_string(&path).expect("fixture should exist");
-    let analyzer = get_analyzer(Language::Nix);
-    let ast = analyzer.parse(&content, path).expect("parse fixture");
+    analyze_source_at(
+        &fs::read_to_string(&path).expect("fixture should exist"),
+        path,
+    )
+}
+
+fn analyze_source_at(content: &str, path: PathBuf) -> debtmap::core::FileMetrics {
+    let analyzer = NixAnalyzer::new().with_threshold(1);
+    let ast = analyzer.parse(content, path).expect("parse fixture");
     analyzer.analyze(&ast)
 }
 
@@ -82,7 +88,8 @@ fn test_analyze_package_fixture() {
 
 #[test]
 fn test_analyze_module_fixture() {
-    let metrics = analyze_fixture("module.nix");
+    let content = fs::read_to_string(fixture_path("module.nix")).expect("fixture should exist");
+    let metrics = analyze_source_at(&content, PathBuf::from("modules/example.nix"));
     let mk_service = metrics
         .complexity
         .functions
@@ -90,8 +97,29 @@ fn test_analyze_module_fixture() {
         .find(|function| function.name == "mkService")
         .expect("mkService");
 
-    assert_eq!(function_names(&metrics), vec!["module", "mkService"]);
+    assert_eq!(function_names(&metrics), vec!["example", "mkService"]);
     assert_eq!(mk_service.cyclomatic, 3);
+    assert_eq!(mk_service.cognitive, 3);
+    assert_eq!(mk_service.nesting, 2);
+    assert!(
+        metrics
+            .complexity
+            .functions
+            .iter()
+            .all(|function| !function.is_test)
+    );
+    assert!(
+        metrics
+            .debt_items
+            .iter()
+            .any(|item| matches!(item.debt_type, DebtType::Complexity { cyclomatic: 3, .. }))
+    );
+}
+
+#[test]
+fn test_module_under_tests_directory_is_a_test_file() {
+    let metrics = analyze_fixture("module.nix");
+
     assert!(
         metrics
             .complexity

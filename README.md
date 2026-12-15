@@ -49,10 +49,11 @@ debtmap analyze . --format markdown --top 1 | claude "Fix this"
 - **TypeScript** — Tree-sitter parsing with TS/TSX support, type-aware patterns, and modern frontend/server syntax
 - **Go** — Tree-sitter parsing for packages, imports, functions, receiver methods, complexity, same-package calls, and advisory Go debt signals
 - **Solidity** — Tree-sitter parsing for contracts, interfaces, libraries, modifiers, imports/inheritance, and heuristic smart-contract security advisories
+- **Nix** — Tree-sitter parsing for flakes, modules, and packages, including complexity, imports, and generated Nix such as `Cargo.nix` and node2nix output
 
 ```bash
 # Analyze specific languages
-debtmap analyze . --languages rust,python,javascript,typescript,go,solidity
+debtmap analyze . --languages rust,python,javascript,typescript,go,solidity,nix
 
 # Analyze Solidity contracts only
 debtmap analyze ./contracts --languages sol

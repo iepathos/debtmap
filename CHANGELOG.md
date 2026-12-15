@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **CRAP metric** - Change Risk Anti-Patterns score on function items (JSON v4, LLM markdown, CLI coverage sections); configure coverage basis via `[crap] coverage_source` (`direct` or `transitive`).
+- **Nix Analysis** - Parse `.nix` files and report function complexity, imports, and flake inputs
+  - Treats `tests/`, `test/`, and `__tests__/` paths, plus `test.nix`, `test-*`, `*-test`, and `_test` names, as tests
+  - Suppresses debt in generated Nix (`Cargo.nix`, `node-packages.nix`, `node-env.nix`, and generator headers) unless `languages.nix.generated_code` is `analyze`
 
 ### Changed
 
