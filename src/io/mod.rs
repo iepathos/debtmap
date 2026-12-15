@@ -11,6 +11,7 @@
 //! - **Coverage loaders**: Load test coverage data from LCOV files
 //! - **Progress reporting**: Track analysis progress for user feedback
 //! - **Directory walking**: Iterate over files in a directory tree
+//! - **YAML parsing**: Read one YAML document, rejecting duplicate keys and further documents
 
 pub mod destinations;
 pub mod effects;
@@ -22,6 +23,7 @@ pub mod traits;
 pub mod view_formatters;
 pub mod walker;
 pub mod writers;
+pub mod yaml;
 
 // Re-export I/O traits for convenient access
 pub use destinations::{

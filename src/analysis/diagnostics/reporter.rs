@@ -393,6 +393,25 @@ mod tests {
     }
 
     #[test]
+    fn test_format_yaml_round_trips_as_single_document() {
+        let reporter = DiagnosticReporter::new(OutputFormat::Yaml, DetailLevel::Summary);
+        let result = create_test_result();
+        let report = reporter.generate_report(&result);
+        let formatted = reporter.format_report(&report);
+
+        assert!(formatted.contains("raw_complexity"));
+        let parsed: crate::analysis::diagnostics::DiagnosticReport =
+            crate::io::yaml::from_single_document(&formatted)
+                .expect("diagnostic YAML should be one document");
+        assert_eq!(parsed.summary.raw_complexity, report.summary.raw_complexity);
+        assert_eq!(
+            parsed.summary.normalized_complexity,
+            report.summary.normalized_complexity
+        );
+        assert_eq!(parsed.summary.key_findings, report.summary.key_findings);
+    }
+
+    #[test]
     fn test_format_markdown() {
         let reporter = DiagnosticReporter::new(OutputFormat::Markdown, DetailLevel::Standard);
         let result = create_test_result();
