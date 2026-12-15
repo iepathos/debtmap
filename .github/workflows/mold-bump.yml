@@ -1,19 +1,28 @@
 name: Bump mold
 
 # Dependabot can't read .mbx.toml, so this opens a PR when a newer mold 2.x
-# release appears. Major-version bumps are done by hand.
+# release appears. Major-version bumps are done by hand. Pushes and pull
+# requests made with GITHUB_TOKEN do not start other workflows, so this
+# dispatches ci.yml on the bump branch after the pull request is opened.
 on:
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
 
+# actions:write is required to dispatch ci.yml. The job repeats the same
+# set because a job permissions block replaces the workflow permissions.
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
 jobs:
   bump:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
 
@@ -37,11 +46,13 @@ jobs:
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             open=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
             if [ -n "$open" ]; then
+              # Nothing was pushed, so leave the pull request's existing CI alone.
               echo "$branch already has pull request #$open"
               exit 0
             fi
             gh pr create --head "$branch" --title "chore(deps): Bump mold to $latest" \
               --body "Updates the mold linker pinned in \`.mbx.toml\` from $current to $latest. Release notes: https://github.com/rui314/mold/releases/tag/v$latest"
+            gh workflow run ci.yml --ref "$branch"
             exit 0
           fi
           sed -i "s/mold@$current/mold@$latest/" .mbx.toml
@@ -52,3 +63,4 @@ jobs:
           git push origin "$branch"
           gh pr create --title "chore(deps): Bump mold to $latest" \
             --body "Updates the mold linker pinned in \`.mbx.toml\` from $current to $latest. Release notes: https://github.com/rui314/mold/releases/tag/v$latest"
+          gh workflow run ci.yml --ref "$branch"
