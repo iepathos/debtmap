@@ -8,11 +8,11 @@ use super::module_links::{
     ImportBinding, ImportName, ReExport, extract_imports, extract_reexports,
 };
 use crate::analysis::role_policy::RoleEvidence;
+use crate::collections::{HashSet, HashSetExt};
 use crate::core::ast::TypeScriptAst;
 use crate::priority::call_graph::{
     CallEdgeProvenance, CallGraph, CallSite, CallType, FunctionId, ResolutionOutcome,
 };
-use crate::collections::{HashSet, HashSetExt};
 use rayon::prelude::*;
 use std::path::{Component, Path, PathBuf};
 

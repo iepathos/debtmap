@@ -250,7 +250,7 @@ mod tests {
             date: now() - Duration::days(days_ago),
             message: message.to_string(),
             author_email: String::new(),
-            file_churn: HashMap::new(),
+            file_churn: crate::collections::HashMap::default(),
         }
     }
 

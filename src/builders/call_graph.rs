@@ -1,4 +1,6 @@
 use crate::analyzers::typescript::orchestration::JsFileFacts;
+use crate::collections::HashSet;
+use crate::collections::{HashMap, HashMapExt};
 use crate::{
     builders::parallel_call_graph::{CallGraphPhase, CallGraphProgress},
     config,
@@ -8,8 +10,6 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use rayon::prelude::*;
-use crate::collections::HashSet;
-use crate::collections::{HashMap, HashMapExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

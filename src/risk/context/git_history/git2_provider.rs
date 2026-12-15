@@ -530,11 +530,7 @@ struct CommitFunctionData {
     file_churn: HashMap<PathBuf, usize>,
     /// (file, function_name) → (added_count, removed_count, regex_matched)
     updates: HashMap<(PathBuf, String), (usize, usize, bool)>,
-    /// Sorted (path, old blob, new blob) for every file this commit changed.
-    blob_changes: Vec<BlobChange>,
 }
-
-type BlobChange = (PathBuf, Oid, Oid);
 
 /// File-level commit scan exported for building `BatchedGitHistory`.
 #[derive(Debug, Clone)]
@@ -652,31 +648,6 @@ pub fn compute_repo_function_histories(
             None => HashMap::new(),
         },
     })
-}
-
-/// Pairs each commit with the latest earlier commit whose changes it exactly
-/// inverts: same files, each restored to the blob it had before. Commits must
-/// be in chronological order.
-fn match_content_reverts<'a>(
-    commits: impl Iterator<Item = (Oid, &'a [BlobChange])>,
-) -> HashMap<String, String> {
-    let inverse = |changes: &[BlobChange]| -> Vec<BlobChange> {
-        changes
-            .iter()
-            .map(|(p, old, new)| (p.clone(), *new, *old))
-            .collect()
-    };
-    let (_, reverts) = commits.filter(|(_, changes)| !changes.is_empty()).fold(
-        (HashMap::<Vec<BlobChange>, Oid>::new(), HashMap::new()),
-        |(mut undo, mut reverts), (oid, changes)| {
-            if let Some(target) = undo.remove(changes) {
-                reverts.insert(oid.to_string(), target.to_string());
-            }
-            undo.insert(inverse(changes), oid);
-            (undo, reverts)
-        },
-    );
-    reverts
 }
 
 /// Dates of conventional fix commits grouped by the keys `keys` derives
@@ -861,7 +832,6 @@ fn process_commit_for_function_history(
         author_email,
         file_churn,
         updates,
-        blob_changes,
     }))
 }
 
