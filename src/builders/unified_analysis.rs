@@ -682,9 +682,6 @@ fn execute_parallel_analysis(
     risk_analyzer: Option<risk::RiskAnalyzer>,
     project_path: &Path,
     extracted_data: Option<foldhash::HashMap<PathBuf, crate::extraction::ExtractedFileData>>,
-    extracted_data: Option<
-        std::collections::HashMap<PathBuf, crate::extraction::ExtractedFileData>,
-    >,
     js_facts: foldhash::HashMap<
         PathBuf,
         std::sync::Arc<crate::analyzers::typescript::orchestration::JsFileFacts>,

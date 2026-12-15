@@ -6,7 +6,7 @@ use crate::analyzers::go::walk::{Scope, Visitor, walk};
 use crate::analyzers::syntax_tree::{children, function_length};
 use crate::core::PurityLevel;
 use crate::core::ast::GoAst;
-use foldhash::{HashMap, HashSet};
+use foldhash::{HashMap, HashSet, HashSetExt};
 use std::path::Path;
 use tree_sitter::Node;
 

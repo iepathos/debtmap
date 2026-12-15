@@ -72,6 +72,7 @@ fn empty_nix_metrics() -> FileMetrics {
         test_lines: 0,
         module_scope: None,
         classes: None,
+        js_facts: None,
     }
 }
 
