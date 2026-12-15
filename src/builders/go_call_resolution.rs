@@ -3,7 +3,7 @@
 use crate::core::{FunctionMetrics, Language};
 use crate::priority::CallGraph;
 use crate::priority::call_graph::{CallEdgeProvenance, CallType, FunctionId, ResolutionOutcome};
-use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
+use foldhash::{HashMap, HashSet};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 
