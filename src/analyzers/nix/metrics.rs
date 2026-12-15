@@ -29,6 +29,7 @@ pub fn build_file_metrics(
         test_lines,
         module_scope: None,
         classes: None,
+        js_facts: None,
     }
 }
 

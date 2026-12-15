@@ -548,7 +548,7 @@ mod tests {
     fn topic_fix_bursts_count_and_lose_ties() {
         let activity = CommitActivity {
             commits: vec![days_ago(3, "feat: tokens")],
-            file_fixes: days(&[5, 1]),
+            file_fixes: Arc::new(days(&[5, 1])),
             topic_fixes: topic(&[(6, None), (4, None), (2, None)]),
             ..Default::default()
         };
@@ -576,7 +576,7 @@ mod tests {
     fn same_scope_topic_fixes_corroborate_and_count_extra() {
         let activity = CommitActivity {
             commits: vec![days_ago(5, "feat(parser): tabs")],
-            scope_fixes: BTreeMap::from([("parser".to_string(), days(&[4, 3, 1]))]),
+            scope_fixes: BTreeMap::from([("parser".to_string(), Arc::new(days(&[4, 3, 1])))]),
             topic_fixes: topic(&[
                 (4, Some("parser")),
                 (3, Some("parser")),

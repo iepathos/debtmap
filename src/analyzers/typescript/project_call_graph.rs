@@ -12,7 +12,7 @@ use crate::core::ast::TypeScriptAst;
 use crate::priority::call_graph::{
     CallEdgeProvenance, CallGraph, CallSite, CallType, FunctionId, ResolutionOutcome,
 };
-use crate::collections::HashSet;
+use crate::collections::{HashSet, HashSetExt};
 use rayon::prelude::*;
 use std::path::{Component, Path, PathBuf};
 

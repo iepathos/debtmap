@@ -8,7 +8,8 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use rayon::prelude::*;
-use std::collections::HashMap;
+use crate::collections::HashSet;
+use crate::collections::{HashMap, HashMapExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -274,7 +275,7 @@ export function render() { return <div>{identity<number>(1)}</div>; }\n";
         let ast = parse_source(&source, &path, detect_variant(&path)).unwrap();
         let metrics =
             analyze_typescript_file(&ast, 10, &ComplexityThresholds::default(), false, false);
-        let facts = HashMap::from([(path.clone(), metrics.js_facts.unwrap())]);
+        let facts = crate::collections::map_from([(path.clone(), metrics.js_facts.unwrap())]);
 
         let mut from_facts = priority::CallGraph::new();
         process_typescript_files_for_call_graph(
@@ -316,7 +317,7 @@ export function render() { return <div>{identity<number>(1)}</div>; }\n";
             dir.path(),
             &mut graph,
             Some(std::slice::from_ref(&path)),
-            &HashMap::new(),
+            &crate::collections::HashMap::new(),
             false,
         )
         .unwrap();

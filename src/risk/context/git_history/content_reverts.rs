@@ -569,7 +569,10 @@ mod tests {
         let (_temp, path) = init();
         commit(&path, "test.rs", &body("one"), "add work");
         commit(&path, "test.rs", &body("two"), "edit work");
-        let targets = HashMap::from([(PathBuf::from("test.rs"), vec!["work".to_string()])]);
+        let targets = crate::collections::map_from([(
+            PathBuf::from("test.rs"),
+            vec!["work".to_string()],
+        )]);
         let scan = super::super::git2_provider::compute_repo_function_histories(
             &path, &targets, None, None,
         )

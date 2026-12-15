@@ -462,8 +462,6 @@ struct DebtScoringOptions<'a> {
     parallel: bool,
     jobs: usize,
     extracted_data: Option<foldhash::HashMap<PathBuf, crate::extraction::ExtractedFileData>>,
-    extracted_data:
-        Option<std::collections::HashMap<PathBuf, crate::extraction::ExtractedFileData>>,
     js_facts: foldhash::HashMap<
         PathBuf,
         std::sync::Arc<crate::analyzers::typescript::orchestration::JsFileFacts>,
@@ -570,9 +568,6 @@ fn create_unified_analysis_with_exclusions_and_timing(
     parallel: bool,
     jobs: usize,
     extracted_data: Option<foldhash::HashMap<PathBuf, crate::extraction::ExtractedFileData>>,
-    extracted_data: Option<
-        std::collections::HashMap<PathBuf, crate::extraction::ExtractedFileData>,
-    >,
     js_facts: foldhash::HashMap<
         PathBuf,
         std::sync::Arc<crate::analyzers::typescript::orchestration::JsFileFacts>,
@@ -615,9 +610,6 @@ fn create_scheduled_analysis(
     risk_analyzer: Option<risk::RiskAnalyzer>,
     project_path: &Path,
     extracted_data: Option<foldhash::HashMap<PathBuf, crate::extraction::ExtractedFileData>>,
-    extracted_data: Option<
-        std::collections::HashMap<PathBuf, crate::extraction::ExtractedFileData>,
-    >,
     js_facts: foldhash::HashMap<
         PathBuf,
         std::sync::Arc<crate::analyzers::typescript::orchestration::JsFileFacts>,
@@ -690,9 +682,6 @@ fn execute_parallel_analysis(
     risk_analyzer: Option<risk::RiskAnalyzer>,
     project_path: &Path,
     extracted_data: Option<foldhash::HashMap<PathBuf, crate::extraction::ExtractedFileData>>,
-    extracted_data: Option<
-        std::collections::HashMap<PathBuf, crate::extraction::ExtractedFileData>,
-    >,
     js_facts: foldhash::HashMap<
         PathBuf,
         std::sync::Arc<crate::analyzers::typescript::orchestration::JsFileFacts>,

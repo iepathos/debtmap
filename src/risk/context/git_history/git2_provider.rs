@@ -642,7 +642,9 @@ pub fn compute_repo_function_histories(
                 repo_path,
                 &file_targets.keys().cloned().collect(),
                 options,
-            )?,
+            )?
+            .into_iter()
+            .collect(),
             None => HashMap::new(),
         },
     })
