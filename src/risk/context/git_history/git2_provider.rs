@@ -24,6 +24,7 @@ use jiff::Timestamp;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Statistics for a single commit
 #[derive(Debug, Clone)]
@@ -281,6 +282,15 @@ impl Git2Repository {
         Ok(None)
     }
 
+    /// Full message of `oid`, or an empty string when the commit has none.
+    pub fn commit_message(&self, oid: git2::Oid) -> Result<String> {
+        let repo = self.open_repo()?;
+        let commit = repo
+            .find_commit(oid)
+            .with_context(|| format!("commit {oid} not found"))?;
+        Ok(commit.message().unwrap_or("").to_string())
+    }
+
     /// Find commits that modified a pattern after a given commit
     ///
     /// Equivalent to `git log <after_commit>..HEAD -G "pattern"`
@@ -523,9 +533,11 @@ pub struct RepoHistoryScan {
     pub functions: HashMap<(PathBuf, String), FileFunctionRecord>,
     pub file_scans: Vec<FileCommitScan>,
     /// Dates of conventional `fix(scope):` commits across the repo, oldest first.
-    pub scope_fixes: HashMap<String, Vec<Timestamp>>,
+    /// Shared with each function history so the dates are not copied per function.
+    pub scope_fixes: HashMap<String, Arc<Vec<Timestamp>>>,
     /// Dates of scope-less conventional `fix:` commits per touched file, oldest first.
-    pub file_fixes: HashMap<PathBuf, Vec<Timestamp>>,
+    /// Shared across functions in that file.
+    pub file_fixes: HashMap<PathBuf, Arc<Vec<Timestamp>>>,
 }
 
 /// Compute per-function histories for many files via one repository-wide commit walk.
@@ -613,15 +625,22 @@ pub fn compute_repo_function_histories(
 fn fix_dates_by<K: std::hash::Hash + Eq>(
     commit_data: &[CommitFunctionData],
     keys: impl Fn(&CommitFunctionData, Option<String>) -> Vec<K>,
-) -> HashMap<K, Vec<Timestamp>> {
-    commit_data
+) -> HashMap<K, Arc<Vec<Timestamp>>> {
+    let grouped = commit_data
         .iter()
         .filter_map(|d| Some((d, super::activity::conventional_fix_scope(&d.message)?)))
         .flat_map(|(d, scope)| keys(d, scope).into_iter().map(|k| (k, d.date)))
-        .fold(HashMap::new(), |mut acc, (key, date)| {
-            acc.entry(key).or_default().push(date);
-            acc
-        })
+        .fold(
+            HashMap::<K, Vec<Timestamp>>::new(),
+            |mut acc, (key, date)| {
+                acc.entry(key).or_default().push(date);
+                acc
+            },
+        );
+    grouped
+        .into_iter()
+        .map(|(key, dates)| (key, Arc::new(dates)))
+        .collect()
 }
 
 type IntroPatternTable = HashMap<PathBuf, Vec<(String, String)>>;
@@ -1016,6 +1035,16 @@ mod tests {
             &FileBlameCache::new(path.clone()),
         )?;
         assert_eq!(history.introduction_commit, Some(expected.to_string()));
+        let expected_hash = expected.to_string();
+        assert_eq!(
+            history
+                .activity
+                .commits
+                .first()
+                .map(|fact| fact.hash.as_str()),
+            Some(expected_hash.as_str()),
+            "fallback history must include the introduction commit"
+        );
         Ok(())
     }
 
