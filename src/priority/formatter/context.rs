@@ -168,22 +168,26 @@ impl CoverageInfo {
             return None;
         }
 
-        if let Some(ref trans_cov) = item.transitive_coverage {
-            let coverage_pct = trans_cov.direct * 100.0;
-            let crap = crate::risk::crap::crap_for_item(
-                item,
-                crate::config::get_crap_config().coverage_source,
-            );
+        if item.transitive_coverage.is_some() {
+            let basis = crate::config::get_crap_config().coverage_source;
+            let coverage_pct = crate::risk::crap::item_coverage(item, basis)
+                .map(|ratio| ratio * 100.0)
+                .unwrap_or(0.0);
+            let crap = crate::risk::crap::crap_for_item(item, basis);
             Some(Self {
                 crap,
                 ..Self::from_coverage_percentage(coverage_pct)
             })
         } else if item.unified_score.coverage_factor >= 10.0 {
+            let crap = Some(crate::risk::crap::crap_score(
+                item.cyclomatic_complexity,
+                0.0,
+            ));
             Some(Self {
                 tag: "[ERROR UNTESTED]".to_string(),
                 color: colored::Color::BrightRed,
-                coverage_percentage: None,
-                crap: None,
+                coverage_percentage: Some(0.0),
+                crap,
             })
         } else {
             None

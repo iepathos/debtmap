@@ -182,7 +182,7 @@ fn format_coverage_section(context: &FormatContext) -> Option<String> {
     if let Some(coverage_pct) = coverage_info.coverage_percentage {
         let crap = coverage_info
             .crap
-            .map(|c| format!(" (CRAP: {c:.1})"))
+            .map(|c| format!(" CRAP: {c:.1}"))
             .unwrap_or_default();
         Some(format!(
             "{} {:.1}%{}",
