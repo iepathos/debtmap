@@ -17,31 +17,62 @@ pub struct SolidityBatchSnapshot {
     pub functions: Vec<String>,
 }
 
+/// Syntax trees parsed from an already-read snapshot batch.
+///
+/// [`parse_snapshots`] is the only constructor, so the trees belong to the
+/// borrowed snapshots.
+pub struct ParsedSnapshots<'a> {
+    snapshots: &'a [SolidityBatchSnapshot],
+    asts: Vec<SolidityAst>,
+}
+
+impl ParsedSnapshots<'_> {
+    /// Trees for snapshots whose source was present and parsed.
+    pub fn asts(&self) -> &[SolidityAst] {
+        &self.asts
+    }
+}
+
 pub fn compute_call_edges(
     snapshots: &[SolidityBatchSnapshot],
 ) -> HashMap<(PathBuf, String), Vec<String>> {
-    compute_call_edges_with(snapshots, &parse_snapshots(snapshots))
+    let parsed = {
+        let sources = read_snapshot_sources(snapshots);
+        parse_snapshots(snapshots, &sources)
+    };
+    compute_call_edges_with(&parsed)
 }
 
-/// Reads and parses Solidity snapshots in parallel; unreadable or unparsable files are skipped.
-pub fn parse_snapshots(snapshots: &[SolidityBatchSnapshot]) -> Vec<SolidityAst> {
-    snapshots
+/// Parses Solidity snapshots from sources that have already been read.
+///
+/// Snapshots with no loaded source, or whose source fails to parse, are skipped.
+pub fn parse_snapshots<'a>(
+    snapshots: &'a [SolidityBatchSnapshot],
+    sources: &HashMap<PathBuf, String>,
+) -> ParsedSnapshots<'a> {
+    let asts = snapshots
         .par_iter()
         .filter(|snapshot| snapshot.language == Language::Solidity)
-        .filter_map(|snapshot| {
-            let content = std::fs::read_to_string(&snapshot.path).ok()?;
-            parse_source(&content, &snapshot.path).ok()
-        })
-        .collect()
+        .filter_map(|snapshot| parse_loaded_source(snapshot, sources))
+        .collect();
+    ParsedSnapshots { snapshots, asts }
 }
 
-/// `asts` must come from [`parse_snapshots`] on the same snapshots.
-pub fn compute_call_edges_with(
-    snapshots: &[SolidityBatchSnapshot],
-    asts: &[SolidityAst],
+/// Resolves call edges for the snapshots carried by `parsed`.
+pub(crate) fn compute_call_edges_with(
+    parsed: &ParsedSnapshots<'_>,
 ) -> HashMap<(PathBuf, String), Vec<String>> {
-    let index = SolidityCallIndex::from_asts(snapshots, asts);
-    snapshots
+    debug_assert!(
+        parsed.asts.iter().all(|ast| {
+            parsed.snapshots.iter().any(|snapshot| {
+                snapshot.language == Language::Solidity && snapshot.path == ast.path
+            })
+        }),
+        "ASTs must come from parse_snapshots on the same snapshots"
+    );
+    let index = SolidityCallIndex::from_asts(parsed.snapshots, &parsed.asts);
+    parsed
+        .snapshots
         .par_iter()
         .filter(|snapshot| snapshot.language == Language::Solidity)
         .flat_map_iter(|snapshot| {
@@ -63,6 +94,40 @@ pub fn compute_call_edges_with(
                 .then(|| ((snapshot.path.clone(), function.clone()), downstream))
         })
         .collect()
+}
+
+fn read_snapshot_sources(snapshots: &[SolidityBatchSnapshot]) -> HashMap<PathBuf, String> {
+    snapshots
+        .par_iter()
+        .filter(|snapshot| snapshot.language == Language::Solidity)
+        .filter_map(|snapshot| match std::fs::read_to_string(&snapshot.path) {
+            Ok(content) => Some((snapshot.path.clone(), content)),
+            Err(error) => {
+                log::debug!("Failed to read {:?}: {error}", snapshot.path);
+                None
+            }
+        })
+        .collect()
+}
+
+fn parse_loaded_source(
+    snapshot: &SolidityBatchSnapshot,
+    sources: &HashMap<PathBuf, String>,
+) -> Option<SolidityAst> {
+    let Some(content) = sources.get(&snapshot.path) else {
+        log::debug!(
+            "Skipping Solidity snapshot {:?}; source was not loaded",
+            snapshot.path
+        );
+        return None;
+    };
+    match parse_source(content, &snapshot.path) {
+        Ok(ast) => Some(ast),
+        Err(error) => {
+            log::debug!("Failed to parse {:?}: {error}", snapshot.path);
+            None
+        }
+    }
 }
 
 #[derive(Debug, Default)]

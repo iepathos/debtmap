@@ -20,10 +20,11 @@ pub(super) fn add_resolved_calls(graph: &mut CallGraph, metrics: &[FunctionMetri
     add_framework_evidence(graph, &solidity, &sources);
     let functions = production_functions(&solidity);
     let snapshots = snapshots(&functions);
-    let asts = parse_snapshots(&snapshots);
-    let edges = compute_call_edges_with(&snapshots, &asts);
+    let parsed = parse_snapshots(&snapshots, &sources);
+    drop(sources);
+    let edges = compute_call_edges_with(&parsed);
     let targets = target_index(&functions);
-    let imports = import_index(&functions, &asts);
+    let imports = import_index(&functions, parsed.asts());
     let callers = caller_index(&functions);
 
     for ((caller_file, caller_name), callees) in sorted_edges(edges) {
@@ -53,11 +54,12 @@ fn read_sources(metrics: &[&FunctionMetrics]) -> HashMap<PathBuf, String> {
     let files: HashSet<_> = metrics.iter().map(|metric| &metric.file).collect();
     files
         .into_par_iter()
-        .map(|file| {
-            (
-                file.clone(),
-                std::fs::read_to_string(file).unwrap_or_default(),
-            )
+        .filter_map(|file| match std::fs::read_to_string(file) {
+            Ok(content) => Some((file.clone(), content)),
+            Err(error) => {
+                log::debug!("Failed to read file {:?}: {error}", file);
+                None
+            }
         })
         .collect()
 }
