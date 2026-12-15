@@ -1,0 +1,36 @@
+# Hooks that other repositories can consume:
+#
+#   repos:
+#     - repo: https://github.com/iepathos/debtmap
+#       rev: <release-tag>
+#       hooks:
+#         - id: debtmap
+#
+# `debtmap` installs this repository at the pinned `rev`.
+# `debtmap-system` uses a `debtmap` binary already on PATH.
+#
+# pre-commit fails the commit when that binary is missing or when
+# `debtmap validate` exits non-zero. These hooks do not skip a commit that
+# finishes a merge or rebase. hooks/pre-commit is a raw git hook that fails
+# closed with a clear error, forwards debtmap's exit code, and skips while
+# MERGE_HEAD or REBASE_HEAD exists.
+
+- id: debtmap
+  name: debtmap
+  description: Validate the repository against configured debtmap quality gates
+  language: rust
+  entry: debtmap
+  args: [validate, .]
+  pass_filenames: false
+  require_serial: true
+  files: (\.debtmap\.toml$)|(\.(rs|py|pyw|js|jsx|mjs|cjs|ts|tsx|mts|cts|go|sol)$)
+
+- id: debtmap-system
+  name: debtmap (system)
+  description: Validate using a pre-installed debtmap binary on PATH
+  language: system
+  entry: debtmap
+  args: [validate, .]
+  pass_filenames: false
+  require_serial: true
+  files: (\.debtmap\.toml$)|(\.(rs|py|pyw|js|jsx|mjs|cjs|ts|tsx|mts|cts|go|sol)$)
