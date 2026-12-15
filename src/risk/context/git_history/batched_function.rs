@@ -79,11 +79,12 @@ impl BatchedFunctionGitHistory {
             repo.repo_path(),
             &file_names,
             progress_cb,
+            content_revert_options(),
         )?;
         let file_history = super::batched::BatchedGitHistory::from_commit_scans(&scan.file_scans);
         let records = &scan.functions;
         let topics = topic_index(&scan);
-        let content_reverts = content_reverts_enabled().then_some(&scan.content_reverts);
+        let content_reverts = (!scan.content_reverts.is_empty()).then_some(&scan.content_reverts);
 
         let histories: DashMap<FunctionHistoryKey, FunctionHistory> = DashMap::new();
         let processed_files = AtomicUsize::new(0);
@@ -232,15 +233,20 @@ fn topic_index(scan: &git2_provider::RepoHistoryScan) -> Option<TopicIndex> {
     })
 }
 
-fn content_reverts_enabled() -> bool {
-    crate::config::get_config()
-        .llm_editability
-        .as_ref()
-        .is_some_and(|llm| llm.enabled && llm.churn.content_reverts)
+/// Content-revert detection for the active config, or `None` when the
+/// consuming LLM features are off so no extra diffs are requested.
+fn content_revert_options() -> Option<super::content_reverts::ContentRevertOptions> {
+    let llm = crate::config::get_config().llm_editability.as_ref()?;
+    (llm.enabled && llm.churn.content_reverts).then_some(
+        super::content_reverts::ContentRevertOptions {
+            similarity: llm.churn.content_similarity,
+            since: chrono::Utc::now() - chrono::Duration::days(llm.churn.window_days.into()),
+        },
+    )
 }
 
-/// Marks commits that exactly undo an earlier commit as reverts of it,
-/// unless their message already names what they revert.
+/// Marks commits that restore an earlier commit's candidate-file changes as
+/// reverts of it, unless their message already names what they revert.
 fn with_content_reverts(
     mut history: FunctionHistory,
     content_reverts: Option<&HashMap<String, String>>,

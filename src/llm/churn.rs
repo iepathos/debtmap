@@ -59,9 +59,14 @@ pub struct ChurnConfig {
     /// Proven edits at which half the bonus applies.
     pub proven_edit_tolerance: f64,
     pub topics: TopicConfig,
-    /// Treat commits that exactly undo an earlier commit's file changes as
-    /// reverts of it, even when their messages don't say so.
+    /// Treat commits that undo an earlier commit's changes to candidate files
+    /// as reverts of it, even when their messages don't say so. Restores are
+    /// matched with [`Self::content_similarity`].
     pub content_reverts: bool,
+    /// Minimum normalized similarity for a content revert, in (0, 1]. `1.0`
+    /// requires equality after trimming whitespace; lower values use the same
+    /// token similarity as duplication detection.
+    pub content_similarity: f64,
 }
 
 impl Default for ChurnConfig {
@@ -74,6 +79,7 @@ impl Default for ChurnConfig {
             proven_edit_tolerance: 3.0,
             topics: TopicConfig::default(),
             content_reverts: false,
+            content_similarity: 1.0,
         }
     }
 }
@@ -114,6 +120,9 @@ impl ChurnConfig {
         }
         if !(self.topics.min_similarity > 0.0 && self.topics.min_similarity <= 1.0) {
             return Err("llm_editability.churn.topics.min_similarity must be in (0, 1]".into());
+        }
+        if !(self.content_similarity > 0.0 && self.content_similarity <= 1.0) {
+            return Err("llm_editability.churn.content_similarity must be in (0, 1]".into());
         }
         AgentMatcher::new(self).map(|_| ())
     }
@@ -630,6 +639,11 @@ mod tests {
         assert!(config(0.0).validate().is_err());
         assert!(config(1.5).validate().is_err());
         assert!(config(1.0).validate().is_ok());
+        let bad_similarity = ChurnConfig {
+            content_similarity: 0.0,
+            ..Default::default()
+        };
+        assert!(bad_similarity.validate().is_err());
     }
 
     #[test]
