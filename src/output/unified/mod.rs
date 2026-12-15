@@ -263,6 +263,16 @@ pub fn convert_to_unified_format(
     convert_analysis(analysis, include_scoring_details, false)
 }
 
+/// Like [`convert_to_unified_format`] but includes v4-only metric fields (for example CRAP).
+///
+/// Used by LLM markdown and other non-JSON outputs that are not bound to the v3 schema.
+pub fn convert_to_unified_format_with_v4_metrics(
+    analysis: &crate::priority::UnifiedAnalysis,
+    include_scoring_details: bool,
+) -> UnifiedOutput {
+    convert_analysis(analysis, include_scoring_details, true)
+}
+
 /// Convert analysis results.
 ///
 /// `include_v4_fields` adds CRAP and the LLM editability estimate. The v3 JSON
