@@ -9,9 +9,12 @@
 //! a combined score, matching the TUI list view behavior. This provides LLMs
 //! with the same prioritized view that users see in the TUI.
 
+mod header;
+
 use crate::io::writers::llm_markdown::format;
 use crate::output::unified::{
-    FunctionDebtItemOutput, Priority, UnifiedOutput, convert_to_unified_format,
+    AnalysisReceipt, DebtSummary, FunctionDebtItemOutput, OutputMetadata, Priority,
+    UnifiedDebtItemOutput, UnifiedOutput, convert_to_unified_format, summarize_function_items,
 };
 use crate::priority::UnifiedAnalysis;
 use crate::tui::results::detail_pages::overview::format_debt_type_name;
@@ -55,7 +58,9 @@ impl LocationGroup {
 
 /// Group function items by location (file, function, line).
 /// Returns groups sorted by combined score descending.
-fn group_by_location(items: Vec<FunctionDebtItemOutput>) -> Vec<LocationGroup> {
+fn group_by_location(
+    items: impl IntoIterator<Item = FunctionDebtItemOutput>,
+) -> Vec<LocationGroup> {
     // Group by (file, function, line)
     let mut groups: HashMap<(String, Option<String>, Option<usize>), Vec<FunctionDebtItemOutput>> =
         HashMap::new();
@@ -96,7 +101,7 @@ fn group_by_location(items: Vec<FunctionDebtItemOutput>) -> Vec<LocationGroup> {
 /// This function produces markdown designed for AI agent consumption:
 /// - Hierarchical with consistent heading levels
 /// - No decorative elements (emoji, boxes, separators)
-/// - Complete with all available data
+/// - Scope metadata for findings omitted from the function groups
 /// - Stable item IDs for reference
 pub fn output_llm_markdown(analysis: &UnifiedAnalysis, output_file: Option<PathBuf>) -> Result<()> {
     output_llm_markdown_with_filters(analysis, None, None, output_file)
@@ -136,71 +141,91 @@ pub fn output_llm_markdown_with_format_and_receipt(
     tail: Option<usize>,
     output_file: Option<PathBuf>,
     include_scoring_details: bool,
-    receipt: Option<&crate::output::unified::AnalysisReceipt>,
+    receipt: Option<&AnalysisReceipt>,
 ) -> Result<()> {
-    // Convert to unified format (same as JSON for consistency)
     let unified_output = convert_to_unified_format(analysis, include_scoring_details);
-
-    // Apply filtering and grouping
-    let (groups, filtered_output) = apply_filters_and_group(unified_output, top, tail);
+    let report = apply_filters_and_group(unified_output, top, tail);
 
     if let Some(path) = output_file {
         if let Some(parent) = path.parent() {
             crate::io::ensure_dir(parent)?;
         }
-        let mut file = fs::File::create(path)?;
-        write_grouped_markdown(&mut file, &groups, &filtered_output, receipt)?;
+        write_grouped_markdown(&mut fs::File::create(path)?, &report, receipt)
     } else {
-        let stdout = std::io::stdout();
-        let mut handle = stdout.lock();
-        write_grouped_markdown(&mut handle, &groups, &filtered_output, receipt)?;
+        write_grouped_markdown(&mut std::io::stdout().lock(), &report, receipt)
     }
-    Ok(())
 }
 
-/// Apply filters to unified output and group by location for LLM markdown
-///
-/// Processing steps:
-/// 1. Excludes File-level items (only shows Function items, matching TUI behavior)
-/// 2. Groups items by location (file, function, line) with combined scores
-/// 3. Applies top/tail limits to groups (not individual items)
+struct MarkdownReport {
+    metadata: OutputMetadata,
+    scope: ReportScope,
+    summary: DebtSummary,
+    groups: Vec<LocationGroup>,
+}
+
+/// Counts before and after Markdown selection. Critical exclusions overlap
+/// the file and limit exclusions, so they do not add to the total.
+struct ReportScope {
+    total_analyzed: usize,
+    excluded_file_items: usize,
+    excluded_by_limit: usize,
+    excluded_critical: usize,
+}
+
+impl ReportScope {
+    fn from_summaries(analyzed: &DebtSummary, displayed: &DebtSummary) -> Self {
+        debug_assert!(
+            displayed.total_items <= analyzed.by_type.function,
+            "Displayed findings must be a subset of analyzed function findings"
+        );
+        debug_assert!(
+            displayed.score_distribution.critical <= analyzed.score_distribution.critical,
+            "Displayed Critical findings cannot exceed analyzed Critical findings"
+        );
+        Self {
+            total_analyzed: analyzed.total_items,
+            excluded_file_items: analyzed.by_type.file,
+            excluded_by_limit: analyzed.by_type.function - displayed.total_items,
+            excluded_critical: analyzed.score_distribution.critical
+                - displayed.score_distribution.critical,
+        }
+    }
+}
+
+/// Markdown lists function locations. Limits select groups, but each finding
+/// within a selected group contributes its own score and priority.
 fn apply_filters_and_group(
-    mut output: UnifiedOutput,
+    output: UnifiedOutput,
     top: Option<usize>,
     tail: Option<usize>,
-) -> (Vec<LocationGroup>, UnifiedOutput) {
-    use crate::output::unified::UnifiedDebtItemOutput;
+) -> MarkdownReport {
+    let functions = output.items.into_iter().filter_map(|item| match item {
+        UnifiedDebtItemOutput::Function(f) => Some(*f),
+        UnifiedDebtItemOutput::File(_) => None,
+    });
+    let groups = limit_groups(group_by_location(functions), top, tail);
+    let findings = groups.iter().flat_map(|group| &group.items);
+    let summary = summarize_function_items(findings, output.summary.total_loc);
+    MarkdownReport {
+        metadata: output.metadata,
+        scope: ReportScope::from_summaries(&output.summary, &summary),
+        summary,
+        groups,
+    }
+}
 
-    // Filter to only Function items (matching TUI behavior which excludes File items)
-    let function_items: Vec<FunctionDebtItemOutput> = output
-        .items
-        .into_iter()
-        .filter_map(|item| match item {
-            UnifiedDebtItemOutput::Function(f) => Some(*f),
-            _ => None,
-        })
-        .collect();
-
-    // Group by location (matching TUI's group_by_location behavior)
-    let mut groups = group_by_location(function_items);
-
-    // Apply top/tail to groups (not individual items)
+fn limit_groups(
+    mut groups: Vec<LocationGroup>,
+    top: Option<usize>,
+    tail: Option<usize>,
+) -> Vec<LocationGroup> {
     if let Some(n) = top {
         groups.truncate(n);
     } else if let Some(n) = tail {
-        let total = groups.len();
-        let skip = total.saturating_sub(n);
-        groups = groups.into_iter().skip(skip).collect();
+        let skip = groups.len().saturating_sub(n);
+        return groups.into_iter().skip(skip).collect();
     }
-
-    // Count total items across all groups for summary
-    let total_items: usize = groups.iter().map(|g| g.items.len()).sum();
-
-    // Update output.items to be empty (we use groups instead)
-    output.items = vec![];
-    output.summary.total_items = total_items;
-
-    (groups, output)
+    groups
 }
 
 /// Write grouped markdown output to a writer.
@@ -208,66 +233,18 @@ fn apply_filters_and_group(
 /// This produces markdown matching the TUI's LLM copy format with location grouping.
 fn write_grouped_markdown<W: Write>(
     writer: &mut W,
-    groups: &[LocationGroup],
-    output: &UnifiedOutput,
-    receipt: Option<&crate::output::unified::AnalysisReceipt>,
+    output: &MarkdownReport,
+    receipt: Option<&AnalysisReceipt>,
 ) -> Result<()> {
-    // Header
-    writeln!(writer, "# Debtmap Analysis Report")?;
-    writeln!(writer)?;
-
-    // Metadata
-    writeln!(writer, "## Metadata")?;
-    writeln!(writer, "- Version: {}", output.metadata.debtmap_version)?;
-    writeln!(writer, "- Generated: {}", output.metadata.generated_at)?;
-    if let Some(ref project_root) = output.metadata.project_root {
-        writeln!(writer, "- Project: {}", project_root.display())?;
-    }
-    writeln!(
-        writer,
-        "- Total Items Analyzed: {}",
-        output.summary.total_items
-    )?;
-    writeln!(writer, "- Location Groups: {}", groups.len())?;
-    writeln!(writer)?;
-
-    // Summary
-    writeln!(writer, "## Summary")?;
-    writeln!(
-        writer,
-        "- Total Debt Score: {}",
-        output.summary.total_debt_score
-    )?;
-    writeln!(
-        writer,
-        "- Debt Density: {} per 1K LOC",
-        output.summary.debt_density
-    )?;
-    writeln!(writer, "- Total LOC: {}", output.summary.total_loc)?;
-    writeln!(writer, "- Items by Severity:")?;
-    writeln!(
-        writer,
-        "  - Critical: {}",
-        output.summary.score_distribution.critical
-    )?;
-    writeln!(
-        writer,
-        "  - High: {}",
-        output.summary.score_distribution.high
-    )?;
-    writeln!(
-        writer,
-        "  - Medium: {}",
-        output.summary.score_distribution.medium
-    )?;
-    writeln!(writer, "  - Low: {}", output.summary.score_distribution.low)?;
-    writeln!(writer)?;
-
+    header::write_metadata(writer, output)?;
+    header::write_summary(writer, &output.summary)?;
     if let Some(receipt) = receipt {
         write_suppression_audit(writer, &receipt.suppressions)?;
     }
+    write_groups(writer, &output.groups)
+}
 
-    // Debt Items (grouped by location)
+fn write_groups(writer: &mut impl Write, groups: &[LocationGroup]) -> Result<()> {
     writeln!(writer, "## Debt Items")?;
     writeln!(writer)?;
 
@@ -450,9 +427,11 @@ fn generate_item_id(file: &str, line: Option<usize>) -> String {
 
 #[cfg(test)]
 mod tests {
+    mod scope;
+
     use super::*;
     use crate::output::unified::{
-        Dependencies, FunctionImpactOutput, FunctionMetricsOutput, Priority, UnifiedLocation,
+        Dependencies, FunctionImpactOutput, FunctionMetricsOutput, UnifiedLocation, summarize_items,
     };
     use crate::priority::call_graph::CallGraph;
     use crate::priority::{DebtType, FunctionRole};
@@ -506,44 +485,125 @@ mod tests {
     }
 
     #[test]
-    fn test_output_llm_markdown_creates_file() {
-        let temp_dir = TempDir::new().unwrap();
+    fn markdown_writes_empty_analysis_with_zero_counts() -> Result<()> {
+        let temp_dir = TempDir::new()?;
         let output_path = temp_dir.path().join("output.md");
+        let analysis = UnifiedAnalysis::new(CallGraph::new());
+        output_llm_markdown(&analysis, Some(output_path.clone()))?;
 
-        let call_graph = CallGraph::new();
-        let analysis = UnifiedAnalysis::new(call_graph);
-
-        let result = output_llm_markdown(&analysis, Some(output_path.clone()));
-        assert!(
-            result.is_ok(),
-            "Failed to write LLM markdown: {:?}",
-            result.err()
-        );
-        assert!(output_path.exists(), "Output file was not created");
-
-        let content = fs::read_to_string(&output_path).unwrap();
+        let content = fs::read_to_string(output_path)?;
         assert!(content.contains("# Debtmap Analysis Report"));
         assert!(content.contains("## Metadata"));
         assert!(content.contains("## Summary"));
         assert!(content.contains("## Debt Items"));
-        assert!(content.contains("Location Groups:"));
+        assert!(content.contains("- Total Items Analyzed: 0\n"));
+        assert!(content.contains("- Items Displayed: 0\n"));
+        assert!(content.contains("- Location Groups: 0\n"));
+        assert!(content.contains("- File-Level Findings Excluded: 0\n"));
+        assert!(content.contains("- Findings Excluded by Limit: 0\n"));
+        assert!(content.contains("- Critical Findings Excluded: 0\n"));
+        assert!(!content.contains("--format json"));
+        Ok(())
+    }
+
+    fn two_group_findings() -> Vec<UnifiedDebtItemOutput> {
+        let hotspot = DebtType::ComplexityHotspot {
+            cyclomatic: 20,
+            cognitive: 25,
+        };
+        let gap = DebtType::TestingGap {
+            coverage: 0.1,
+            cyclomatic: 20,
+            cognitive: 25,
+        };
+        [
+            create_test_function_item("test.rs", "single", 1, 55.0, hotspot.clone()),
+            create_test_function_item("test.rs", "shared", 10, 47.25, hotspot),
+            create_test_function_item("test.rs", "shared", 10, 12.0, gap),
+        ]
+        .into_iter()
+        .map(|item| UnifiedDebtItemOutput::Function(Box::new(item)))
+        .collect()
+    }
+
+    fn test_output(items: Vec<UnifiedDebtItemOutput>, total_loc: usize) -> UnifiedOutput {
+        UnifiedOutput {
+            summary: summarize_items(&items, total_loc),
+            items,
+            ..convert_to_unified_format(&UnifiedAnalysis::new(CallGraph::new()), false)
+        }
+    }
+
+    fn output_with_two_groups(total_loc: usize) -> UnifiedOutput {
+        test_output(two_group_findings(), total_loc)
     }
 
     #[test]
-    fn test_output_llm_markdown_with_filters() {
-        let temp_dir = TempDir::new().unwrap();
-        let output_path = temp_dir.path().join("filtered.md");
+    fn markdown_limit_counts_each_finding_in_an_omitted_group() {
+        let report = apply_filters_and_group(output_with_two_groups(2000), None, Some(1));
+        let mut bytes = Vec::new();
+        write_grouped_markdown(&mut bytes, &report, None).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.contains("- Total Items Analyzed: 3\n"));
+        assert!(text.contains("- Items Displayed: 1\n"));
+        assert!(text.contains("- Location Groups: 1\n"));
+        assert!(text.contains("- File-Level Findings Excluded: 0\n"));
+        assert!(text.contains("- Findings Excluded by Limit: 2\n"));
+        assert!(text.contains("- Critical Findings Excluded: 0\n"));
+        assert!(!text.contains("--format json"));
+    }
 
-        let call_graph = CallGraph::new();
-        let analysis = UnifiedAnalysis::new(call_graph);
+    #[test]
+    fn markdown_top_counts_findings_separately_within_the_highest_scoring_group() {
+        let report = apply_filters_and_group(output_with_two_groups(2000), Some(1), None);
+        let summary = report.summary;
+        assert_eq!(report.groups.len(), 1);
+        assert_eq!(summary.total_items, 2);
+        assert_eq!(summary.by_type.function, 2);
+        assert_eq!(summary.by_category["Testing"], 2);
+        assert_eq!(summary.score_distribution.high, 0);
+        assert_eq!(summary.score_distribution.medium, 1);
+        assert_eq!(summary.score_distribution.low, 1);
+        assert_eq!(summary.total_debt_score, 59.25);
+        assert_eq!(summary.total_loc, 2000);
+        assert_eq!(summary.debt_density, 29.63);
+    }
 
-        // Test with top=5
-        let result =
-            output_llm_markdown_with_filters(&analysis, Some(5), None, Some(output_path.clone()));
-        assert!(result.is_ok());
+    #[test]
+    fn markdown_tail_summarizes_only_the_lowest_scoring_group() {
+        let report = apply_filters_and_group(output_with_two_groups(2000), None, Some(1));
+        let summary = report.summary;
+        assert_eq!(summary.total_items, 1);
+        assert_eq!(summary.total_debt_score, 55.0);
+        assert_eq!(summary.debt_density, 27.5);
+        assert_eq!(summary.score_distribution.high, 1);
+        assert_eq!(summary.score_distribution.medium, 0);
+        assert_eq!(summary.score_distribution.low, 0);
+    }
 
-        let content = fs::read_to_string(&output_path).unwrap();
-        assert!(content.contains("# Debtmap Analysis Report"));
+    #[test]
+    fn markdown_empty_selection_keeps_project_loc_and_zeroes_findings() {
+        let report = apply_filters_and_group(output_with_two_groups(2000), Some(0), None);
+        let summary = report.summary;
+        assert!(report.groups.is_empty());
+        assert_eq!(summary.total_items, 0);
+        assert_eq!(summary.total_debt_score, 0.0);
+        assert_eq!(summary.debt_density, 0.0);
+        assert_eq!(summary.total_loc, 2000);
+        assert_eq!(summary.by_type.function, 0);
+        assert!(summary.by_category.is_empty());
+        let counts = summary.score_distribution;
+        assert_eq!(
+            counts.critical + counts.high + counts.medium + counts.low,
+            0
+        );
+    }
+
+    #[test]
+    fn markdown_zero_loc_keeps_selected_scores_with_zero_density() {
+        let report = apply_filters_and_group(output_with_two_groups(0), Some(1), None);
+        assert_eq!(report.summary.total_debt_score, 59.25);
+        assert_eq!(report.summary.debt_density, 0.0);
     }
 
     #[test]

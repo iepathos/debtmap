@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `--format markdown` now calculates severity counts, debt score, and density from displayed findings. Density still uses project-wide LOC ([#171](https://github.com/iepathos/debtmap/issues/171)).
+  - `Total Items Analyzed` now counts all deduplicated findings before Markdown selection. Readers that need the previous count should use `Items Displayed`.
+  - Metadata reports how many findings were excluded at file level or by `--top` and `--tail`, and how many excluded findings were Critical.
+
 ## [0.24.1] - 2026-09-24
 
 ### Fixed

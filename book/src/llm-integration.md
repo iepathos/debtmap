@@ -17,52 +17,81 @@ Debtmap currently analyzes Rust, Python, JavaScript, TypeScript, and Go. All lan
 
 ### Markdown (Recommended)
 
-The `markdown` format is specifically designed for LLM consumption:
+Use `--top 5` to show the five highest-scoring function locations.
 
 ```bash
 debtmap analyze . --format markdown --top 5
 ```
 
-**Output structure:**
+With `--format markdown`, Debtmap groups findings by file, function, and line.
+The summary counts each displayed finding at its own severity. Compare the
+severity counts with `Items Displayed`. Check `Critical Findings Excluded`
+before concluding that the analysis found no Critical issues.
+
+In this excerpt, one of six findings applies to a whole file. That finding
+accounts for the excluded Critical issue. All five function locations fit
+within the requested limit.
+
 ```markdown
-# Technical Debt Analysis
+# Debtmap Analysis Report
+
+## Metadata
+- Total Items Analyzed: 6
+- Items Displayed: 5
+- Location Groups: 5
+- File-Level Findings Excluded: 1
+- Findings Excluded by Limit: 0
+- Critical Findings Excluded: 1
+
+> To see file-level findings, use `--format json` without `--top` or `--tail`.
 
 ## Summary
-- Total items: 47
-- Critical: 3
-- High: 12
-- Medium: 20
-- Low: 12
+- Total Debt Score: 195.25
+- Debt Density: 18.75 per 1K LOC
+- Total LOC: 10416
+- Items by Severity:
+  - Critical: 0
+  - High: 2
+  - Medium: 2
+  - Low: 1
 
-## Top Priority Items
+## Debt Items
 
-### #1 [CRITICAL] parse_complex_input
-**Location:** src/parser.rs:38-85
-**Score:** 128.4
+### Item 1
 
-**Signals:**
-| Metric | Value | Threshold |
-|--------|-------|-----------|
-| Cyclomatic | 12 | 10 |
-| Cognitive | 18 | 15 |
-| Coverage | 0.00 | 0.80 |
-| Nesting | 4 | 3 |
+## Identification
+- ID: src_parser_rs_38
+- Type: Function
+- Location: src/parser.rs:38
+- Function: parse_complex_input
+- Items at Location: 1
 
-**Context to read:**
-- Primary: src/parser.rs:38-85
-- Caller: src/handler.rs:100-120
-- Caller: src/api.rs:45-60
-- Test: tests/parser_test.rs:50-75
+## Severity
+- Combined Score: 65.22
+- Max Priority: High
+- Tier: High (>=50)
+
+## Debt Types
+- High Complexity (score: 65.22)
+
+...
+
+## Context to Read
+- Primary:
+  - src/parser.rs:38-85 (parse_complex_input)
+- Related:
+  - src/handler.rs:100-120 (Caller) - Called by handle_input
+  - tests/parser_test.rs:50-75 (Caller) - Called by test_parser
 
 ---
 
-### #2 [CRITICAL] validate_auth
+### Item 2
 ...
 ```
 
 **Why this format works:**
 - Consistent structure across all items
-- Tables for easy metric comparison
+- Separate counts for findings and locations
 - Context suggestions inline
 - Minimal tokens for maximum information
 
@@ -416,7 +445,8 @@ debtmap analyze . --context --format markdown --top 1
 |--------|-------------|
 | `--format markdown` | LLM-optimized markdown output |
 | `--format json` | Structured JSON output |
-| `--top N` | Limit to top N items |
+| `--top N` | Show up to N highest-scoring function locations in Markdown |
+| `--tail N` | Show up to N lowest-scoring function locations in Markdown |
 | `--lcov FILE` | Include coverage data |
 | `--context` | Enable context-aware risk analysis |
 | `--context-providers LIST` | Select `critical_path`, `dependency`, and/or `git_history` |

@@ -131,19 +131,29 @@ fn sort_by_score_descending(mut items: Vec<UnifiedDebtItemOutput>) -> Vec<Unifie
     items
 }
 
-/// Update statistics for a file item (helper for fold)
-fn accumulate_file_stats(
+fn accumulate_finding(
     mut stats: ItemStatistics,
-    f: &file_item::FileDebtItemOutput,
+    score: f64,
+    category: &str,
+    priority: &Priority,
 ) -> ItemStatistics {
-    stats.file_count += 1;
-    *stats.category_counts.entry(f.category.clone()).or_insert(0) += 1;
-    match f.priority {
+    stats.total_debt_score += score;
+    if let Some(count) = stats.category_counts.get_mut(category) {
+        *count += 1;
+    } else {
+        stats.category_counts.insert(category.to_owned(), 1);
+    }
+    match priority {
         Priority::Critical => stats.score_distribution.critical += 1,
         Priority::High => stats.score_distribution.high += 1,
         Priority::Medium => stats.score_distribution.medium += 1,
         Priority::Low => stats.score_distribution.low += 1,
     }
+    stats
+}
+
+fn accumulate_file_stats(mut stats: ItemStatistics, f: &FileDebtItemOutput) -> ItemStatistics {
+    stats.file_count += 1;
     if let Some(ref cohesion) = f.cohesion {
         stats.cohesion_scores.push(cohesion.score);
         match cohesion.classification {
@@ -152,36 +162,24 @@ fn accumulate_file_stats(
             CohesionClassification::Low => stats.low_cohesion_count += 1,
         }
     }
-    stats
+    accumulate_finding(stats, f.score, &f.category, &f.priority)
 }
 
-/// Update statistics for a function item (helper for fold)
 fn accumulate_function_stats(
     mut stats: ItemStatistics,
-    f: &func_item::FunctionDebtItemOutput,
+    f: &FunctionDebtItemOutput,
 ) -> ItemStatistics {
     stats.function_count += 1;
-    *stats.category_counts.entry(f.category.clone()).or_insert(0) += 1;
-    match f.priority {
-        Priority::Critical => stats.score_distribution.critical += 1,
-        Priority::High => stats.score_distribution.high += 1,
-        Priority::Medium => stats.score_distribution.medium += 1,
-        Priority::Low => stats.score_distribution.low += 1,
-    }
-    stats
+    accumulate_finding(stats, f.score, &f.category, &f.priority)
 }
 
-/// Calculate all summary statistics from unified items (pure function)
-fn calculate_item_statistics(items: &[UnifiedDebtItemOutput]) -> ItemStatistics {
-    items
-        .iter()
-        .fold(ItemStatistics::default(), |mut stats, item| {
-            stats.total_debt_score += item.score();
-            match item {
-                UnifiedDebtItemOutput::File(f) => accumulate_file_stats(stats, f),
-                UnifiedDebtItemOutput::Function(f) => accumulate_function_stats(stats, f),
-            }
-        })
+/// Summarize the findings in selected groups without copying or re-boxing them.
+pub(super) fn summarize_function_items<'a>(
+    items: impl Iterator<Item = &'a FunctionDebtItemOutput>,
+    total_loc: usize,
+) -> DebtSummary {
+    let stats = items.fold(ItemStatistics::default(), accumulate_function_stats);
+    summary_from_stats(stats, total_loc)
 }
 
 /// Build cohesion summary from statistics (pure function)
@@ -211,10 +209,19 @@ fn calculate_debt_density(total_debt_score: f64, total_loc: usize) -> f64 {
 
 /// Summarize an emitted item set while retaining the analyzed-project LOC denominator.
 pub(crate) fn summarize_items(items: &[UnifiedDebtItemOutput], total_loc: usize) -> DebtSummary {
-    let stats = calculate_item_statistics(items);
+    let stats = items
+        .iter()
+        .fold(ItemStatistics::default(), |stats, item| match item {
+            UnifiedDebtItemOutput::File(f) => accumulate_file_stats(stats, f),
+            UnifiedDebtItemOutput::Function(f) => accumulate_function_stats(stats, f),
+        });
+    summary_from_stats(stats, total_loc)
+}
+
+fn summary_from_stats(stats: ItemStatistics, total_loc: usize) -> DebtSummary {
     let cohesion = build_cohesion_summary_from_stats(&stats);
     DebtSummary {
-        total_items: items.len(),
+        total_items: stats.file_count + stats.function_count,
         total_debt_score: round_score(stats.total_debt_score),
         debt_density: calculate_debt_density(stats.total_debt_score, total_loc),
         total_loc,

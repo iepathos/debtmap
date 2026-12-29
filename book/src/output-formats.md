@@ -589,86 +589,63 @@ debtmap analyze . --format markdown -o docs/DEBT_REPORT.md
 
 ### Markdown Structure
 
-Markdown output includes:
+Use `--format markdown` explicitly to get a grouped report. If you specify
+only `-o report.md`, Debtmap uses the legacy priority report.
 
-1. **Executive Summary** - High-level metrics and health dashboard
-2. **Complexity Analysis** - Detailed complexity breakdown by file
-3. **Technical Debt** - Categorized debt items with priorities
-4. **Dependencies** - Module dependencies and circular references
-5. **Findings and Guidance** - Ranked evidence plus guidance only where an analyzer computed it
+| Metadata field | What it counts |
+|---|---|
+| Total Items Analyzed | All deduplicated findings available before Markdown selection |
+| Items Displayed | Individual findings in the displayed location groups |
+| Location Groups | Distinct file, function, and line combinations displayed |
+| File-Level Findings Excluded | Findings that apply to a whole file |
+| Findings Excluded by Limit | Individual function findings omitted by `--top` or `--tail` |
+| Critical Findings Excluded | Critical findings within the two exclusion counts above |
+
+Add the displayed findings, file-level exclusions, and limit exclusions to
+recover the analyzed total. Counting the Critical exclusions again would
+double-count them.
+
+The **Summary** covers the displayed findings. Severity counts add up to
+`Items Displayed`. Debt density divides the displayed debt score by the
+project's total analyzed lines of code and multiplies by 1,000.
+The **Debt Items** section lists one entry per location group, ranked by
+combined score. Each entry reports how many findings it contains.
 
 ### Example Markdown Output
 
+This project has a single Critical file-level finding. The empty list of
+function locations explains the zero score in the displayed summary.
+
 ```markdown
-# Debtmap Analysis Report
+## Metadata
+- Total Items Analyzed: 1
+- Items Displayed: 0
+- Location Groups: 0
+- File-Level Findings Excluded: 1
+- Findings Excluded by Limit: 0
+- Critical Findings Excluded: 1
 
-**Generated:** 2025-01-09 15:30:00 UTC
-**Project:** /Users/dev/myproject
+> To see file-level findings, use `--format json` without `--top` or `--tail`.
 
-## Executive Summary
+## Summary
+- Total Debt Score: 0
+- Debt Density: 0 per 1K LOC
+- Total LOC: 5497
+- Items by Severity:
+  - Critical: 0
+  - High: 0
+  - Medium: 0
+  - Low: 0
 
-- **Files Analyzed:** 42
-- **Total Functions:** 287
-- **Average Complexity:** 6.3
-- **Total Debt Items:** 15
-- **Debt Score:** 156/100 ⚠️
+## Debt Items
+```
 
-### Health Dashboard
-
-| Metric | Value | Status |
-|--------|-------|--------|
-| Complexity | 6.3 avg | ✅ Good |
-| Debt Score | 156 | ⚠️ Attention |
-| High Priority Items | 5 | ⚠️ Action Needed |
-
-## Complexity Analysis
-
-### Top 5 Complex Functions
-
-| Function | File | Cyclomatic | Cognitive | Priority |
-|----------|------|-----------|-----------|----------|
-| parse_function | src/analyzers/rust.rs:245 | 18 | 24 | High |
-| detect_data_clumps | src/debt/smells.rs:196 | 15 | 20 | Medium |
-| analyze_dependencies | src/core/deps.rs:89 | 14 | 18 | Medium |
-
-### Priority Findings
-
-**src/analyzers/rust.rs:245** - `parse_function()`
-- **Complexity:** Cyclomatic: 18, Cognitive: 24
-- **Evidence:** Cyclomatic 18, cognitive 24
-- **Context:** Inspect the reported range before choosing a refactoring
-
-## Technical Debt
-
-### High Priority (5 items)
-
-- **src/risk/scoring.rs:142** - TODO: Implement caching for score calculations
-- **src/core/metrics.rs:89** - High complexity: cyclomatic=16
-- **src/debt/patterns.rs:201** - Code duplication: 65 lines duplicated
-
-### Medium Priority (8 items)
-
-...
-
-## Dependencies
-
-### Circular Dependencies
-
-- `risk::scoring` → `core::metrics` → `risk::scoring`
-
-## Findings
-
-1. **parse_function** (High Priority)
-   - Cyclomatic complexity: 18
-   - Reported source range: `src/analyzers/rust.rs:245`
-
-2. **scoring module coverage gap** (High Priority)
-   - Loaded coverage: 35%
-   - Review the uncovered range before choosing tests
+For an example with visible findings, see the [LLM integration guide](llm-integration.md#markdown-recommended).
 
 ## Data Flow Analysis
 
-When verbosity is enabled (`-v` or higher), detailed data flow analysis is included in markdown reports for top priority items. This section provides deep insights into mutations, I/O operations, and escape analysis.
+The enhanced Rust library writer can include data flow information in the
+score breakdown when verbosity is enabled.
 
 ### Mutation Analysis
 
@@ -775,32 +752,15 @@ Human output reports unknown purity when evidence is incomplete. Existing JSON s
 
 ### Enabling Data Flow Analysis
 
-Data flow analysis appears in markdown output when using verbose mode:
-
-```bash
-# Include data flow analysis in markdown reports
-debtmap analyze . --format markdown -v
-
-# Higher verbosity includes more details
-debtmap analyze . --format markdown -vv
-```
-
-The data flow section appears in the score breakdown for each of the top 3 priority items, providing actionable insights for refactoring.
-```
+Use `MarkdownWriter::with_verbosity` with a verbosity of at least 1 and call
+`EnhancedMarkdownWriter::write_priority_section`. Its score breakdown can
+include data flow information for up to three priority items.
 
 ### CLI vs Library Markdown Features
 
-**CLI Markdown Output (`--format markdown`):**
-
-When you use `debtmap analyze . --format markdown`, you get comprehensive reports that include:
-
-- Executive summary with health dashboard
-- Complexity analysis with refactoring recommendations
-- Technical debt categorization by priority
-- Dependency analysis with circular reference detection
-- Actionable recommendations
-
-This uses the base `MarkdownWriter` implementation and provides everything needed for documentation and PR comments.
+The grouped CLI report from `--format markdown` includes metadata, a summary
+of displayed findings, and grouped debt items. Use `-vv` to include scoring
+details when available.
 
 **Enhanced Library Features:**
 
@@ -1253,9 +1213,10 @@ curl -X POST "$CUSTOM_WEBHOOK_URL" \
 
 ## Output Filtering
 
-Debtmap provides several flags to filter and limit output:
-
-> **Note:** Filtering options (`--top`, `--tail`, `--summary`, `--filter`) apply to all output formats (terminal, JSON, and markdown). The filtered data is applied at the analysis level before formatting, ensuring consistent results across all output types.
+With `--format markdown`, `--top` and `--tail` select function locations by combined score.
+The severity counts and total debt score cover every finding at the displayed
+locations. Debt density uses that score and the project's total analyzed LOC.
+Use unfiltered JSON to include file-level findings.
 
 ### Limiting Results
 
