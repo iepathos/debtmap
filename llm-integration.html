@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "rust";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-dedc95d2.js";
+            window.path_to_searchindex_js = "searchindex-701d3346.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-94861fa4.js"></script>
@@ -190,48 +190,75 @@
 <p>Debtmap currently analyzes Rust, Python, JavaScript, TypeScript, and Go. All languages are enabled by default; use <code>--languages rust,python,javascript,typescript,go</code> when you want to constrain a run.</p>
 <h2 id="output-formats"><a class="header" href="#output-formats">Output Formats</a></h2>
 <h3 id="markdown-recommended"><a class="header" href="#markdown-recommended">Markdown (Recommended)</a></h3>
-<p>The <code>markdown</code> format is specifically designed for LLM consumption:</p>
+<p>Use <code>--top 5</code> to show the five highest-scoring function locations.</p>
 <pre><code class="language-bash">debtmap analyze . --format markdown --top 5
 </code></pre>
-<p><strong>Output structure:</strong></p>
-<pre><code class="language-markdown"># Technical Debt Analysis
+<p>With <code>--format markdown</code>, Debtmap groups findings by file, function, and line.
+The summary counts each displayed finding at its own severity. Compare the
+severity counts with <code>Items Displayed</code>. Check <code>Critical Findings Excluded</code>
+before concluding that the analysis found no Critical issues.</p>
+<p>In this excerpt, one of six findings applies to a whole file. That finding
+accounts for the excluded Critical issue. All five function locations fit
+within the requested limit.</p>
+<pre><code class="language-markdown"># Debtmap Analysis Report
+
+## Metadata
+- Total Items Analyzed: 6
+- Items Displayed: 5
+- Location Groups: 5
+- File-Level Findings Excluded: 1
+- Findings Excluded by Limit: 0
+- Critical Findings Excluded: 1
+
+&gt; To see file-level findings, use `--format json` without `--top` or `--tail`.
 
 ## Summary
-- Total items: 47
-- Critical: 3
-- High: 12
-- Medium: 20
-- Low: 12
+- Total Debt Score: 195.25
+- Debt Density: 18.75 per 1K LOC
+- Total LOC: 10416
+- Items by Severity:
+  - Critical: 0
+  - High: 2
+  - Medium: 2
+  - Low: 1
 
-## Top Priority Items
+## Debt Items
 
-### #1 [CRITICAL] parse_complex_input
-**Location:** src/parser.rs:38-85
-**Score:** 128.4
+### Item 1
 
-**Signals:**
-| Metric | Value | Threshold |
-|--------|-------|-----------|
-| Cyclomatic | 12 | 10 |
-| Cognitive | 18 | 15 |
-| Coverage | 0.00 | 0.80 |
-| Nesting | 4 | 3 |
+## Identification
+- ID: src_parser_rs_38
+- Type: Function
+- Location: src/parser.rs:38
+- Function: parse_complex_input
+- Items at Location: 1
 
-**Context to read:**
-- Primary: src/parser.rs:38-85
-- Caller: src/handler.rs:100-120
-- Caller: src/api.rs:45-60
-- Test: tests/parser_test.rs:50-75
+## Severity
+- Combined Score: 65.22
+- Max Priority: High
+- Tier: High (&gt;=50)
+
+## Debt Types
+- High Complexity (score: 65.22)
+
+...
+
+## Context to Read
+- Primary:
+  - src/parser.rs:38-85 (parse_complex_input)
+- Related:
+  - src/handler.rs:100-120 (Caller) - Called by handle_input
+  - tests/parser_test.rs:50-75 (Caller) - Called by test_parser
 
 ---
 
-### #2 [CRITICAL] validate_auth
+### Item 2
 ...
 </code></pre>
 <p><strong>Why this format works:</strong></p>
 <ul>
 <li>Consistent structure across all items</li>
-<li>Tables for easy metric comparison</li>
+<li>Separate counts for findings and locations</li>
 <li>Context suggestions inline</li>
 <li>Minimal tokens for maximum information</li>
 </ul>
@@ -566,7 +593,8 @@ jobs:
 <tbody>
 <tr><td><code>--format markdown</code></td><td>LLM-optimized markdown output</td></tr>
 <tr><td><code>--format json</code></td><td>Structured JSON output</td></tr>
-<tr><td><code>--top N</code></td><td>Limit to top N items</td></tr>
+<tr><td><code>--top N</code></td><td>Show up to N highest-scoring function locations in Markdown</td></tr>
+<tr><td><code>--tail N</code></td><td>Show up to N lowest-scoring function locations in Markdown</td></tr>
 <tr><td><code>--lcov FILE</code></td><td>Include coverage data</td></tr>
 <tr><td><code>--context</code></td><td>Enable context-aware risk analysis</td></tr>
 <tr><td><code>--context-providers LIST</code></td><td>Select <code>critical_path</code>, <code>dependency</code>, and/or <code>git_history</code></td></tr>

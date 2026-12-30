@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "rust";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-dedc95d2.js";
+            window.path_to_searchindex_js = "searchindex-701d3346.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-94861fa4.js"></script>
@@ -749,93 +749,64 @@ debtmap analyze . --format markdown
 debtmap analyze . --format markdown -o docs/DEBT_REPORT.md
 </code></pre>
 <h3 id="markdown-structure"><a class="header" href="#markdown-structure">Markdown Structure</a></h3>
-<p>Markdown output includes:</p>
-<ol>
-<li><strong>Executive Summary</strong> - High-level metrics and health dashboard</li>
-<li><strong>Complexity Analysis</strong> - Detailed complexity breakdown by file</li>
-<li><strong>Technical Debt</strong> - Categorized debt items with priorities</li>
-<li><strong>Dependencies</strong> - Module dependencies and circular references</li>
-<li><strong>Findings and Guidance</strong> - Ranked evidence plus guidance only where an analyzer computed it</li>
-</ol>
+<p>Use <code>--format markdown</code> explicitly to get a grouped report. If you specify
+only <code>-o report.md</code>, Debtmap uses the legacy priority report.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Metadata field</th><th>What it counts</th></tr>
+</thead>
+<tbody>
+<tr><td>Total Items Analyzed</td><td>All deduplicated findings available before Markdown selection</td></tr>
+<tr><td>Items Displayed</td><td>Individual findings in the displayed location groups</td></tr>
+<tr><td>Location Groups</td><td>Distinct file, function, and line combinations displayed</td></tr>
+<tr><td>File-Level Findings Excluded</td><td>Findings that apply to a whole file</td></tr>
+<tr><td>Findings Excluded by Limit</td><td>Individual function findings omitted by <code>--top</code> or <code>--tail</code></td></tr>
+<tr><td>Critical Findings Excluded</td><td>Critical findings within the two exclusion counts above</td></tr>
+</tbody>
+</table>
+</div>
+<p>Add the displayed findings, file-level exclusions, and limit exclusions to
+recover the analyzed total. Counting the Critical exclusions again would
+double-count them.</p>
+<p>The <strong>Summary</strong> covers the displayed findings. Severity counts add up to
+<code>Items Displayed</code>. Debt density divides the displayed debt score by the
+project’s total analyzed lines of code and multiplies by 1,000.
+The <strong>Debt Items</strong> section lists one entry per location group, ranked by
+combined score. Each entry reports how many findings it contains.</p>
 <h3 id="example-markdown-output"><a class="header" href="#example-markdown-output">Example Markdown Output</a></h3>
-<pre><code class="language-markdown"># Debtmap Analysis Report
+<p>This project has a single Critical file-level finding. The empty list of
+function locations explains the zero score in the displayed summary.</p>
+<pre><code class="language-markdown">## Metadata
+- Total Items Analyzed: 1
+- Items Displayed: 0
+- Location Groups: 0
+- File-Level Findings Excluded: 1
+- Findings Excluded by Limit: 0
+- Critical Findings Excluded: 1
 
-**Generated:** 2025-01-09 15:30:00 UTC
-**Project:** /Users/dev/myproject
+&gt; To see file-level findings, use `--format json` without `--top` or `--tail`.
 
-## Executive Summary
+## Summary
+- Total Debt Score: 0
+- Debt Density: 0 per 1K LOC
+- Total LOC: 5497
+- Items by Severity:
+  - Critical: 0
+  - High: 0
+  - Medium: 0
+  - Low: 0
 
-- **Files Analyzed:** 42
-- **Total Functions:** 287
-- **Average Complexity:** 6.3
-- **Total Debt Items:** 15
-- **Debt Score:** 156/100 ⚠️
-
-### Health Dashboard
-
-| Metric | Value | Status |
-|--------|-------|--------|
-| Complexity | 6.3 avg | ✅ Good |
-| Debt Score | 156 | ⚠️ Attention |
-| High Priority Items | 5 | ⚠️ Action Needed |
-
-## Complexity Analysis
-
-### Top 5 Complex Functions
-
-| Function | File | Cyclomatic | Cognitive | Priority |
-|----------|------|-----------|-----------|----------|
-| parse_function | src/analyzers/rust.rs:245 | 18 | 24 | High |
-| detect_data_clumps | src/debt/smells.rs:196 | 15 | 20 | Medium |
-| analyze_dependencies | src/core/deps.rs:89 | 14 | 18 | Medium |
-
-### Priority Findings
-
-**src/analyzers/rust.rs:245** - `parse_function()`
-- **Complexity:** Cyclomatic: 18, Cognitive: 24
-- **Evidence:** Cyclomatic 18, cognitive 24
-- **Context:** Inspect the reported range before choosing a refactoring
-
-## Technical Debt
-
-### High Priority (5 items)
-
-- **src/risk/scoring.rs:142** - TODO: Implement caching for score calculations
-- **src/core/metrics.rs:89** - High complexity: cyclomatic=16
-- **src/debt/patterns.rs:201** - Code duplication: 65 lines duplicated
-
-### Medium Priority (8 items)
-
-...
-
-## Dependencies
-
-### Circular Dependencies
-
-- `risk::scoring` → `core::metrics` → `risk::scoring`
-
-## Findings
-
-1. **parse_function** (High Priority)
-   - Cyclomatic complexity: 18
-   - Reported source range: `src/analyzers/rust.rs:245`
-
-2. **scoring module coverage gap** (High Priority)
-   - Loaded coverage: 35%
-   - Review the uncovered range before choosing tests
-
-## Data Flow Analysis
-
-When verbosity is enabled (`-v` or higher), detailed data flow analysis is included in markdown reports for top priority items. This section provides deep insights into mutations, I/O operations, and escape analysis.
-
-### Mutation Analysis
-
-Shows variable mutation patterns within functions:
-
-**Example:**
-
-```markdown
-**Data Flow Analysis**
+## Debt Items
+</code></pre>
+<p>For an example with visible findings, see the <a href="llm-integration.html#markdown-recommended">LLM integration guide</a>.</p>
+<h2 id="data-flow-analysis"><a class="header" href="#data-flow-analysis">Data Flow Analysis</a></h2>
+<p>The enhanced Rust library writer can include data flow information in the
+score breakdown when verbosity is enabled.</p>
+<h3 id="mutation-analysis"><a class="header" href="#mutation-analysis">Mutation Analysis</a></h3>
+<p>Shows variable mutation patterns within functions:</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-markdown">**Data Flow Analysis**
 
 - Mutations: 10 total, 2 live, 2 dead stores
   - **Opportunity**: Remove 2 dead store(s) to simplify code
@@ -924,51 +895,37 @@ Shows variable mutation patterns within functions:
 <li>More composable and reusable</li>
 </ul>
 <h3 id="enabling-data-flow-analysis"><a class="header" href="#enabling-data-flow-analysis">Enabling Data Flow Analysis</a></h3>
-<p>Data flow analysis appears in markdown output when using verbose mode:</p>
-<pre><code class="language-bash"># Include data flow analysis in markdown reports
-debtmap analyze . --format markdown -v
-
-# Higher verbosity includes more details
-debtmap analyze . --format markdown -vv
-</code></pre>
-<p>The data flow section appears in the score breakdown for each of the top 3 priority items, providing actionable insights for refactoring.</p>
-<pre><code>
-### CLI vs Library Markdown Features
-
-**CLI Markdown Output (`--format markdown`):**
-
-When you use `debtmap analyze . --format markdown`, you get comprehensive reports that include:
-
-- Executive summary with health dashboard
-- Complexity analysis with refactoring recommendations
-- Technical debt categorization by priority
-- Dependency analysis with circular reference detection
-- Actionable recommendations
-
-This uses the base `MarkdownWriter` implementation and provides everything needed for documentation and PR comments.
-
-**Enhanced Library Features:**
-
-If you're using debtmap as a Rust library in your own tools, additional markdown capabilities are available:
-
-- **`EnhancedMarkdownWriter` trait** (`src/io/writers/markdown/enhanced.rs`) - Provides advanced formatting and analysis features
-- **Enhanced markdown modules** (`src/io/writers/enhanced_markdown/`) - Building blocks for custom visualizations including:
-  - Priority-based debt rankings with unified scoring
-  - Dead code detection and reporting
-  - Call graph insights and dependency visualization
-  - Testing recommendations with ROI analysis
-
-To use enhanced features in your Rust code:
-
-```rust
-use debtmap::io::writers::markdown::enhanced::EnhancedMarkdownWriter;
+<p>Use <code>MarkdownWriter::with_verbosity</code> with a verbosity of at least 1 and call
+<code>EnhancedMarkdownWriter::write_priority_section</code>. Its score breakdown can
+include data flow information for up to three priority items.</p>
+<h3 id="cli-vs-library-markdown-features"><a class="header" href="#cli-vs-library-markdown-features">CLI vs Library Markdown Features</a></h3>
+<p>The grouped CLI report from <code>--format markdown</code> includes metadata, a summary
+of displayed findings, and grouped debt items. Use <code>-vv</code> to include scoring
+details when available.</p>
+<p><strong>Enhanced Library Features:</strong></p>
+<p>If you’re using debtmap as a Rust library in your own tools, additional markdown capabilities are available:</p>
+<ul>
+<li><strong><code>EnhancedMarkdownWriter</code> trait</strong> (<code>src/io/writers/markdown/enhanced.rs</code>) - Provides advanced formatting and analysis features</li>
+<li><strong>Enhanced markdown modules</strong> (<code>src/io/writers/enhanced_markdown/</code>) - Building blocks for custom visualizations including:
+<ul>
+<li>Priority-based debt rankings with unified scoring</li>
+<li>Dead code detection and reporting</li>
+<li>Call graph insights and dependency visualization</li>
+<li>Testing recommendations with ROI analysis</li>
+</ul>
+</li>
+</ul>
+<p>To use enhanced features in your Rust code:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use debtmap::io::writers::markdown::enhanced::EnhancedMarkdownWriter;
 use debtmap::io::writers::enhanced_markdown::*;
 
 // Create custom reports with enhanced features
 let mut writer = create_enhanced_writer(output)?;
 writer.write_priority_rankings(&amp;analysis)?;
 writer.write_dead_code_analysis(&amp;call_graph)?;
-</code></pre>
+<span class="boring">}</span></code></pre>
 <blockquote>
 <p><strong>Note:</strong> Enhanced markdown features are only available through the library API, not via the CLI. The CLI <code>--format markdown</code> output is comprehensive for most use cases.</p>
 </blockquote>
@@ -1340,10 +1297,10 @@ curl -X POST "$CUSTOM_WEBHOOK_URL" \
   -d @report.json
 </code></pre>
 <h2 id="output-filtering"><a class="header" href="#output-filtering">Output Filtering</a></h2>
-<p>Debtmap provides several flags to filter and limit output:</p>
-<blockquote>
-<p><strong>Note:</strong> Filtering options (<code>--top</code>, <code>--tail</code>, <code>--summary</code>, <code>--filter</code>) apply to all output formats (terminal, JSON, and markdown). The filtered data is applied at the analysis level before formatting, ensuring consistent results across all output types.</p>
-</blockquote>
+<p>With <code>--format markdown</code>, <code>--top</code> and <code>--tail</code> select function locations by combined score.
+The severity counts and total debt score cover every finding at the displayed
+locations. Debt density uses that score and the project’s total analyzed LOC.
+Use unfiltered JSON to include file-level findings.</p>
 <h3 id="limiting-results"><a class="header" href="#limiting-results">Limiting Results</a></h3>
 <pre><code class="language-bash"># Show only top 10 priority items
 debtmap analyze . --top 10
