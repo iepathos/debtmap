@@ -1,4 +1,4 @@
-//! Integration tests for JSON output format.
+//! Integration tests for JSON and Markdown output.
 //!
 //! Note: The legacy JSON format was removed in spec 202.
 //! JSON output now always uses the unified format with consistent structure.
@@ -58,34 +58,28 @@ fn analyze_fixture_as_json(root: &Path, output: &Path, extra_args: &[&str]) -> V
     serde_json::from_str(&fs::read_to_string(output).unwrap()).unwrap()
 }
 
-fn analyze_json_with_limit(fixture: &Path, directory: &TempDir, limit: &[&str]) -> Value {
-    let output_path = directory.path().join(format!("{}.json", limit.join("-")));
+fn analyze_with_limit(fixture: &Path, directory: &TempDir, format: &str, limit: &[&str]) -> String {
+    let output_path = directory
+        .path()
+        .join(format!("report-{}.{format}", limit.join("-")));
     let output = debtmap_command()
         .current_dir(directory.path())
         .env_remove("DEBTMAP_CONFIG")
-        .args(["analyze"])
+        .arg("analyze")
         .arg(fixture)
-        .args([
-            "--format",
-            "json",
-            "--quiet",
-            "--no-tui",
-            "--no-context-aware",
-            "--min-score",
-            "0",
-            "--no-parallel",
-            "--output",
-        ])
+        .args(["--format", format, "--quiet", "--no-tui"])
+        .args(["--no-context-aware", "--min-score", "0", "--no-parallel"])
+        .arg("--output")
         .arg(&output_path)
         .args(limit)
         .output()
         .unwrap();
-    assert!(
-        output.status.success(),
-        "analysis failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    serde_json::from_str(&fs::read_to_string(output_path).unwrap()).unwrap()
+    assert_command_success(output);
+    fs::read_to_string(output_path).unwrap()
+}
+
+fn analyze_json_with_limit(fixture: &Path, directory: &TempDir, limit: &[&str]) -> Value {
+    serde_json::from_str(&analyze_with_limit(fixture, directory, "json", limit)).unwrap()
 }
 
 fn assert_filtered_json_summary(report: &Value, baseline: &Value) {
@@ -148,6 +142,95 @@ fn top_and_tail_json_summaries_match_filtered_items() {
     );
     assert_filtered_json_summary(&top, &baseline);
     assert_filtered_json_summary(&tail, &baseline);
+}
+
+fn markdown_number(report: &str, label: &str) -> f64 {
+    let prefix = format!("- {label}: ");
+    report
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix(&prefix))
+        .and_then(|value| value.split_whitespace().next())
+        .unwrap_or_else(|| panic!("Missing {label} in {report}"))
+        .parse()
+        .unwrap()
+}
+
+fn assert_file_exclusions(header: &str, critical: usize) {
+    assert_eq!(markdown_number(header, "File-Level Findings Excluded"), 1.0);
+    assert_eq!(markdown_number(header, "Findings Excluded by Limit"), 0.0);
+    assert_eq!(
+        markdown_number(header, "Critical Findings Excluded"),
+        critical as f64
+    );
+    assert!(header.contains("--format json"), "{header}");
+}
+
+fn assert_markdown_totals(summary: &str, score: f64, loc: usize) {
+    let density = (score / loc as f64 * 1000.0 * 100.0).round() / 100.0;
+    assert_eq!(markdown_number(summary, "Total Debt Score"), score);
+    assert_eq!(markdown_number(summary, "Total LOC"), loc as f64);
+    assert_eq!(markdown_number(summary, "Debt Density"), density);
+}
+
+#[test]
+fn markdown_summary_excludes_file_findings() {
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/zed_editor_fixture.rs");
+    let directory = TempDir::new().unwrap();
+    let report = analyze_with_limit(&fixture, &directory, "markdown", &[]);
+    let (summary, items) = report.split_once("## Debt Items").unwrap();
+
+    // The fixture yields a Low file finding and a Low function finding. Only the latter is shown.
+    assert_eq!(items.matches("### Item ").count(), 1);
+    assert!(items.contains("- Max Priority: Low"));
+    let score = markdown_number(items, "Combined Score");
+    let loc = fs::read_to_string(fixture).unwrap().lines().count();
+    assert_markdown_totals(summary, score, loc);
+    assert_eq!(markdown_number(summary, "Total Items Analyzed"), 2.0);
+    assert_eq!(markdown_number(summary, "Items Displayed"), 1.0);
+    assert_eq!(markdown_number(summary, "Location Groups"), 1.0);
+    assert_file_exclusions(summary, 0);
+    assert_eq!(markdown_number(summary, "Low"), 1.0);
+    for severity in ["Critical", "High", "Medium"] {
+        assert_eq!(markdown_number(summary, severity), 0.0, "{severity}");
+    }
+}
+
+// Short functions stay below the complexity threshold, but together with
+// the lookup table they make the file itself a Critical finding.
+fn file_only_source() -> String {
+    let branches = (0..8)
+        .map(|i| format!("    if v == {i} {{ return {i}; }}\n"))
+        .collect::<String>();
+    let functions = (0..45)
+        .map(|i| format!("pub fn lookup_{i}(v: usize) -> usize {{\n{branches}    v + {i}\n}}\n"))
+        .collect::<String>();
+    let entries = "    0,\n".repeat(5000);
+    format!("{functions}pub const TABLE: &[usize] = &[\n{entries}];\n")
+}
+
+#[test]
+fn markdown_discloses_a_critical_file_even_when_no_functions_are_shown() {
+    let directory = TempDir::new().unwrap();
+    let fixture = directory.path().join("lib.rs");
+    let source = file_only_source();
+    fs::write(&fixture, &source).unwrap();
+    let baseline = analyze_json_with_limit(&fixture, &directory, &[]);
+    assert_eq!(baseline["summary"]["total_items"], 1);
+    assert_eq!(baseline["items"][0]["type"], "File");
+    assert_eq!(baseline["items"][0]["priority"], "critical");
+
+    let report = analyze_with_limit(&fixture, &directory, "markdown", &[]);
+    let (header, items) = report.split_once("## Debt Items").unwrap();
+    assert!(items.trim().is_empty());
+    assert_eq!(markdown_number(header, "Total Items Analyzed"), 1.0);
+    assert_markdown_totals(header, 0.0, source.lines().count());
+    assert_file_exclusions(header, 1);
+    assert_eq!(markdown_number(header, "Items Displayed"), 0.0);
+    assert_eq!(markdown_number(header, "Location Groups"), 0.0);
+    for field in ["Critical", "High", "Medium", "Low"] {
+        assert_eq!(markdown_number(header, field), 0.0, "{field}");
+    }
 }
 
 #[test]
