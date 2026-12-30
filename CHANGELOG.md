@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-30
+
 ### Fixed
 
-- `--format markdown` now calculates severity counts, debt score, and density from displayed findings. Density still uses project-wide LOC ([#171](https://github.com/iepathos/debtmap/issues/171)).
-  - `Total Items Analyzed` now counts all deduplicated findings before Markdown selection. Readers that need the previous count should use `Items Displayed`.
-  - Metadata reports how many findings were excluded at file level or by `--top` and `--tail`, and how many excluded findings were Critical.
+- **Markdown report summaries** - `--format markdown` now calculates severity counts and debt score from the findings shown in the report. Debt density uses that score and the project's total lines of code ([#171](https://github.com/iepathos/debtmap/issues/171), [#176](https://github.com/iepathos/debtmap/pull/176)).
+  - `Total Items Analyzed` now counts all deduplicated findings before Markdown selection. Use `Items Displayed` for the previous count.
+  - The report lists how many findings it excluded at file level or through `--top` and `--tail`, including how many of those findings were Critical.
+
+### Dependencies
+
+- Regenerated `Cargo.lock` with Rust 1.89-compatible versions, including `serde_json` 1.0.158 and `libz-sys` 1.1.33.
 
 ## [0.24.1] - 2026-09-24
 
