@@ -25,7 +25,7 @@ use super::git2_provider::{CommitStats, Git2Repository};
 #[cfg(test)]
 use anyhow::Context as _;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use regex::Regex;
 use std::collections::HashSet;
 use std::path::Path;
@@ -37,7 +37,7 @@ use std::process::Command;
 pub struct CommitInfo {
     #[allow(dead_code)]
     pub hash: String,
-    pub date: Option<DateTime<Utc>>,
+    pub date: Option<Timestamp>,
     pub message: String,
     #[allow(dead_code)]
     pub author: String,
@@ -57,9 +57,9 @@ pub struct FunctionHistory {
     pub authors: HashSet<String>,
     /// When function was last modified
     #[allow(dead_code)]
-    pub last_modified: Option<DateTime<Utc>>,
+    pub last_modified: Option<Timestamp>,
     /// When function was introduced
-    pub introduced: Option<DateTime<Utc>>,
+    pub introduced: Option<Timestamp>,
 }
 
 impl FunctionHistory {
@@ -76,7 +76,7 @@ impl FunctionHistory {
     /// Calculate change frequency (modifications per month)
     ///
     /// Pure function: returns 0.0 if function was never modified
-    pub fn change_frequency(&self, now: DateTime<Utc>) -> f64 {
+    pub fn change_frequency(&self, now: Timestamp) -> f64 {
         let age_days = self.age_days(now);
         if age_days == 0 || self.total_commits == 0 {
             return 0.0;
@@ -85,9 +85,9 @@ impl FunctionHistory {
     }
 
     /// Calculate function age in days since introduction
-    pub fn age_days(&self, now: DateTime<Utc>) -> u32 {
+    pub fn age_days(&self, now: Timestamp) -> u32 {
         self.introduced
-            .map(|d| now.signed_duration_since(d).num_days().max(0) as u32)
+            .map(|d| super::elapsed_days(d, now))
             .unwrap_or(0)
     }
 
@@ -154,9 +154,7 @@ fn parse_commit_line(line: &str) -> Option<CommitInfo> {
     if parts.len() < 5 {
         return None;
     }
-    let date = DateTime::parse_from_rfc3339(parts[2])
-        .ok()
-        .map(|d| d.with_timezone(&Utc));
+    let date = parts[2].parse().ok();
     Some(CommitInfo {
         hash: parts[1].to_string(),
         date,
@@ -254,7 +252,7 @@ pub(crate) fn get_function_history_subprocess(
     function_name: &str,
     line_range: (usize, usize),
     blame_cache: &FileBlameCache,
-    _now: DateTime<Utc>,
+    _now: Timestamp,
 ) -> Result<FunctionHistory> {
     // I/O: Find introduction commit
     let intro_output = run_git_log_introduction(repo_root, file_path, function_name)?;
@@ -295,7 +293,7 @@ pub(crate) fn get_function_history_subprocess(
 /// Pure function - aggregates commit data into history
 pub fn calculate_function_history_with_authors(
     introduction_commit: Option<String>,
-    introduction_date: Option<DateTime<Utc>>,
+    introduction_date: Option<Timestamp>,
     modification_commits: &[CommitInfo],
     authors: HashSet<String>,
 ) -> FunctionHistory {
@@ -374,7 +372,7 @@ fn run_git_log_modifications(
 
 /// Get the date of a specific commit (I/O)
 #[cfg(test)]
-fn get_commit_date(repo_root: &Path, commit_hash: &str) -> Result<Option<DateTime<Utc>>> {
+fn get_commit_date(repo_root: &Path, commit_hash: &str) -> Result<Option<Timestamp>> {
     let output = Command::new("git")
         .args(["log", "-1", "--format=%cI", commit_hash])
         .current_dir(repo_root)
@@ -385,9 +383,7 @@ fn get_commit_date(repo_root: &Path, commit_hash: &str) -> Result<Option<DateTim
         let date_str = String::from_utf8_lossy(&output.stdout);
         let date_str = date_str.trim();
         if !date_str.is_empty() {
-            return Ok(DateTime::parse_from_rfc3339(date_str)
-                .ok()
-                .map(|d| d.with_timezone(&Utc)));
+            return Ok(date_str.parse().ok());
         }
     }
 
@@ -516,12 +512,27 @@ more garbage"#;
     }
 
     #[test]
+    fn age_counts_complete_days_across_offsets_and_clamps_future_commits() {
+        let history = FunctionHistory {
+            introduced: Some("2026-12-29T12:00:00-06:00".parse().unwrap()),
+            ..Default::default()
+        };
+        for (now, days) in [
+            ("2026-12-28T18:00:00Z", 0),
+            ("2026-12-30T17:59:59.999Z", 0),
+            ("2026-12-30T18:00:00Z", 1),
+        ] {
+            assert_eq!(history.age_days(now.parse().unwrap()), days);
+        }
+    }
+
+    #[test]
     fn test_function_history_never_modified() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let history = FunctionHistory {
             total_commits: 0,
             bug_fix_count: 0,
-            introduced: Some(now - chrono::Duration::days(30)),
+            introduced: Some(now - jiff::SignedDuration::from_hours(24 * 30)),
             ..Default::default()
         };
 
@@ -531,8 +542,8 @@ more garbage"#;
 
     #[test]
     fn test_function_history_with_modifications() {
-        let now = Utc::now();
-        let introduced = now - chrono::Duration::days(30);
+        let now = Timestamp::now();
+        let introduced = now - jiff::SignedDuration::from_hours(24 * 30);
         let history = FunctionHistory {
             introduction_commit: Some("abc123".to_string()),
             total_commits: 4,
@@ -549,11 +560,11 @@ more garbage"#;
 
     #[test]
     fn test_function_history_all_bug_fixes() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let history = FunctionHistory {
             total_commits: 5,
             bug_fix_count: 5,
-            introduced: Some(now - chrono::Duration::days(10)),
+            introduced: Some(now - jiff::SignedDuration::from_hours(24 * 10)),
             ..Default::default()
         };
 
@@ -562,8 +573,8 @@ more garbage"#;
 
     #[test]
     fn test_function_history_age_days() {
-        let now = Utc::now();
-        let ten_days_ago = now - chrono::Duration::days(10);
+        let now = Timestamp::now();
+        let ten_days_ago = now - jiff::SignedDuration::from_hours(24 * 10);
         let history = FunctionHistory {
             introduced: Some(ten_days_ago),
             ..Default::default()
@@ -578,23 +589,23 @@ more garbage"#;
 
     #[test]
     fn test_calculate_function_history_with_authors() {
-        let introduced = Utc::now() - chrono::Duration::days(60);
+        let introduced = Timestamp::now() - jiff::SignedDuration::from_hours(24 * 60);
         let commits = vec![
             CommitInfo {
                 hash: "abc123".to_string(),
-                date: Some(introduced + chrono::Duration::days(10)),
+                date: Some(introduced + jiff::SignedDuration::from_hours(24 * 10)),
                 message: "fix: first bug".to_string(),
                 author: "dev1@example.com".to_string(),
             },
             CommitInfo {
                 hash: "def456".to_string(),
-                date: Some(introduced + chrono::Duration::days(20)),
+                date: Some(introduced + jiff::SignedDuration::from_hours(24 * 20)),
                 message: "feat: add feature".to_string(),
                 author: "dev2@example.com".to_string(),
             },
             CommitInfo {
                 hash: "ghi789".to_string(),
-                date: Some(introduced + chrono::Duration::days(30)),
+                date: Some(introduced + jiff::SignedDuration::from_hours(24 * 30)),
                 message: "fix: second bug".to_string(),
                 author: "dev1@example.com".to_string(),
             },

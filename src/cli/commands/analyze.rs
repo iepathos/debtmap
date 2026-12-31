@@ -360,7 +360,7 @@ fn build_analyze_config(
         f.functional_analysis_profile,
         d.no_tui,
         d.show_filter_stats,
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     )
 }
 

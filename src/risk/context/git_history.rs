@@ -1,8 +1,8 @@
 use super::{AnalysisTarget, Context, ContextDetails, ContextProvider};
 use crate::core::FunctionMetrics;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
 use dashmap::DashMap;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,12 +20,17 @@ mod test_helpers;
 #[cfg(test)]
 mod tests;
 
+/// Count complete 24-hour periods, treating future commits as age zero.
+fn elapsed_days(start: Timestamp, end: Timestamp) -> u32 {
+    (end.duration_since(start).as_hours().max(0) / 24) as u32
+}
+
 /// File history information from Git
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileHistory {
     pub change_frequency: f64,
     pub bug_fix_count: usize,
-    pub last_modified: Option<DateTime<Utc>>,
+    pub last_modified: Option<Timestamp>,
     pub author_count: usize,
     pub stability_score: f64,
     pub total_commits: usize,
@@ -171,7 +176,7 @@ impl GitHistoryProvider {
     }
 
     /// Get file history from cache or fetch it (immutable, thread-safe)
-    fn get_or_fetch_history(&self, path: &Path, now: DateTime<Utc>) -> Result<FileHistory> {
+    fn get_or_fetch_history(&self, path: &Path, now: Timestamp) -> Result<FileHistory> {
         // Convert to relative path for git lookups (git stores relative paths)
         let relative_path = self.to_relative_path(path);
 
@@ -215,7 +220,7 @@ impl GitHistoryProvider {
     }
 
     /// Fetch file history directly via git2 (fallback when batched fails)
-    fn fetch_history_direct(&self, path: &Path, now: DateTime<Utc>) -> Result<FileHistory> {
+    fn fetch_history_direct(&self, path: &Path, now: Timestamp) -> Result<FileHistory> {
         if let Some(ref repo) = self.git2_repo {
             // Use git2 for reliable path handling
             let total_commits = repo.count_file_commits(path)?;
@@ -283,11 +288,11 @@ impl GitHistoryProvider {
 
     /// Legacy mutable API - kept for backward compatibility
     pub fn analyze_file(&mut self, path: &Path) -> Result<FileHistory> {
-        self.get_or_fetch_history(path, Utc::now())
+        self.get_or_fetch_history(path, Timestamp::now())
     }
 
     /// Get file history with explicit reference time
-    pub fn analyze_file_with_time(&self, path: &Path, now: DateTime<Utc>) -> Result<FileHistory> {
+    pub fn analyze_file_with_time(&self, path: &Path, now: Timestamp) -> Result<FileHistory> {
         self.get_or_fetch_history(path, now)
     }
 
@@ -393,7 +398,7 @@ impl GitHistoryProvider {
         provider_name: &str,
         weight: f64,
         history: &function_level::FunctionHistory,
-        reference_time: DateTime<Utc>,
+        reference_time: Timestamp,
     ) -> Context {
         let contribution = stability::sample_adjusted_contribution(
             history.change_frequency(reference_time),

@@ -235,7 +235,7 @@ pub struct AnalysisState {
     pub results: AnalysisResults,
 
     /// Timestamp of the last phase transition (for debugging).
-    pub last_transition: Option<chrono::DateTime<chrono::Utc>>,
+    pub last_transition: Option<jiff::Timestamp>,
 }
 
 impl AnalysisState {
@@ -245,7 +245,7 @@ impl AnalysisState {
             phase: AnalysisPhase::Initialized,
             config,
             results: AnalysisResults::default(),
-            last_transition: Some(chrono::Utc::now()),
+            last_transition: Some(jiff::Timestamp::now()),
         }
     }
 
@@ -264,7 +264,7 @@ impl AnalysisState {
     /// the transition - guards should be called before this.
     pub fn transition_to(&mut self, new_phase: AnalysisPhase) {
         self.phase = new_phase;
-        self.last_transition = Some(chrono::Utc::now());
+        self.last_transition = Some(jiff::Timestamp::now());
     }
 
     /// Returns true if the analysis is in a final state.

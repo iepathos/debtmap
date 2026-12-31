@@ -256,7 +256,9 @@ fn create_analysis_receipt(
     Ok(AnalysisReceipt {
         analysis_target: canonical_analysis_target(config),
         source_revision: detect_source_revision(config),
-        reference_time: Some(config.reference_time.to_rfc3339()),
+        reference_time: Some(crate::core::timestamp::format_rfc3339(
+            config.reference_time,
+        )),
         policy,
         policy_fingerprint,
         evidence: create_evidence_receipt(config, analysis),

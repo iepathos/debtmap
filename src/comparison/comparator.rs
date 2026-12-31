@@ -445,7 +445,7 @@ impl Comparator {
 
     fn build_metadata(&self) -> ComparisonMetadata {
         ComparisonMetadata {
-            comparison_date: chrono::Utc::now().to_rfc3339(),
+            comparison_date: crate::core::timestamp::format_rfc3339(jiff::Timestamp::now()),
             before_file: self
                 .before_file
                 .clone()

@@ -1,12 +1,12 @@
 use super::git2_provider::FileCommitScan;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Commit metadata accumulated into per-file history during preload.
 #[derive(Debug, Clone)]
 struct CommitInfo {
-    date: DateTime<Utc>,
+    date: Timestamp,
     message: String,
     author: String,
 }
@@ -17,8 +17,8 @@ pub(super) struct FileHistoryData {
     total_commits: usize,
     bug_fix_count: usize,
     authors: HashSet<String>,
-    last_modified: Option<DateTime<Utc>>,
-    first_seen: Option<DateTime<Utc>>,
+    last_modified: Option<Timestamp>,
+    first_seen: Option<Timestamp>,
     total_churn: usize,
 }
 
@@ -49,7 +49,7 @@ impl FileHistoryData {
     }
 
     /// Pure function: Calculate change frequency (commits per month)
-    fn calculate_change_frequency(&self, now: DateTime<Utc>) -> f64 {
+    fn calculate_change_frequency(&self, now: Timestamp) -> f64 {
         let age_days = self.calculate_age_days(now);
         if age_days > 0 {
             (self.total_commits as f64 / age_days as f64) * 30.0
@@ -59,14 +59,14 @@ impl FileHistoryData {
     }
 
     /// Pure function: Calculate file age in days
-    fn calculate_age_days(&self, now: DateTime<Utc>) -> u32 {
+    fn calculate_age_days(&self, now: Timestamp) -> u32 {
         self.first_seen
-            .map(|first| now.signed_duration_since(first).num_days().max(0) as u32)
+            .map(|first| super::elapsed_days(first, now))
             .unwrap_or(0)
     }
 
     /// Pure function: Calculate stability score
-    fn calculate_stability(&self, now: DateTime<Utc>) -> f64 {
+    fn calculate_stability(&self, now: Timestamp) -> f64 {
         if self.total_commits == 0 {
             return 1.0; // New file, assume stable
         }
@@ -135,8 +135,8 @@ impl BatchedGitHistory {
     pub fn calculate_metrics(
         &self,
         path: &Path,
-        now: DateTime<Utc>,
-    ) -> Option<(f64, usize, Option<DateTime<Utc>>, usize, f64, usize, u32)> {
+        now: Timestamp,
+    ) -> Option<(f64, usize, Option<Timestamp>, usize, f64, usize, u32)> {
         self.get_file_history(path).map(|history| {
             (
                 history.calculate_change_frequency(now),
@@ -264,17 +264,13 @@ mod tests {
         let mut history = FileHistoryData::default();
 
         let commit1 = CommitInfo {
-            date: DateTime::parse_from_rfc3339("2025-01-01T10:00:00Z")
-                .unwrap()
-                .with_timezone(&Utc),
+            date: "2025-01-01T10:00:00Z".parse().unwrap(),
             message: "fix: resolve bug".to_string(),
             author: "author1@example.com".to_string(),
         };
 
         let commit2 = CommitInfo {
-            date: DateTime::parse_from_rfc3339("2025-01-02T10:00:00Z")
-                .unwrap()
-                .with_timezone(&Utc),
+            date: "2025-01-02T10:00:00Z".parse().unwrap(),
             message: "feat: add feature".to_string(),
             author: "author2@example.com".to_string(),
         };
@@ -292,8 +288,8 @@ mod tests {
 
     #[test]
     fn test_calculate_change_frequency() {
-        let now = Utc::now();
-        let ten_days_ago = now - chrono::Duration::days(10);
+        let now = Timestamp::now();
+        let ten_days_ago = now - jiff::SignedDuration::from_hours(24 * 10);
         let history = FileHistoryData {
             total_commits: 10,
             first_seen: Some(ten_days_ago),
@@ -307,7 +303,7 @@ mod tests {
 
     #[test]
     fn test_calculate_stability_new_file() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let history = FileHistoryData::default();
         let stability = history.calculate_stability(now);
         assert_eq!(stability, 1.0); // New file assumed stable
@@ -315,15 +311,11 @@ mod tests {
 
     #[test]
     fn test_calculate_stability_with_commits() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let history = FileHistoryData {
             total_commits: 10,
             bug_fix_count: 2,
-            first_seen: Some(
-                DateTime::parse_from_rfc3339("2024-01-01T10:00:00Z")
-                    .unwrap()
-                    .with_timezone(&Utc),
-            ),
+            first_seen: Some("2024-01-01T10:00:00Z".parse().unwrap()),
             ..Default::default()
         };
 

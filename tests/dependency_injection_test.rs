@@ -285,7 +285,7 @@ fn test_complete_container_creation() {
             debt_score: 42.0,
             language_breakdown: HashMap::new(),
         },
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
     };
 
     let json_output = container.json_formatter.format(&analysis_result);

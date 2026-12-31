@@ -124,7 +124,7 @@ mod tests {
         ActionableRecommendation, DebtType as UnifiedDebtType, FunctionRole, ImpactMetrics,
         Location, UnifiedDebtItem, UnifiedScore,
     };
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::collections::HashMap;
     use std::io::Cursor;
     use std::path::PathBuf;
@@ -246,7 +246,7 @@ mod tests {
     fn create_test_results_with_debt() -> AnalysisResults {
         AnalysisResults {
             project_path: PathBuf::from("/test"),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity: ComplexityReport {
                 summary: ComplexitySummary {
                     total_functions: 5,

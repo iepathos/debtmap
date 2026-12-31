@@ -53,7 +53,7 @@ pub struct AnalyzeConfig {
     pub no_tui: bool,
     pub show_filter_stats: bool,
     /// Reference time for deterministic analysis (Spec 214)
-    pub reference_time: chrono::DateTime<chrono::Utc>,
+    pub reference_time: jiff::Timestamp,
 }
 
 impl AnalyzeConfig {

@@ -118,7 +118,7 @@ fn test_well_tested_simple_functions_excluded_from_top_10() {
         jobs: Some(4),
         batch_size: 10,
         progress: false,
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let mut builder = ParallelUnifiedAnalysisBuilder::new(call_graph, options);
@@ -231,7 +231,7 @@ fn test_well_tested_simple_function_has_low_score() {
         jobs: Some(4),
         batch_size: 10,
         progress: false,
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let mut builder = ParallelUnifiedAnalysisBuilder::new(call_graph, options);

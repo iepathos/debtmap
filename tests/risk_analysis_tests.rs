@@ -1,9 +1,9 @@
-use chrono::Utc;
 use debtmap::core::{
     AnalysisResults, ComplexityReport, ComplexitySummary, DependencyReport, FunctionMetrics,
     TechnicalDebtReport,
 };
 use debtmap::utils::risk_analyzer::{analyze_risk_with_coverage, analyze_risk_without_coverage};
+use jiff::Timestamp;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -35,7 +35,7 @@ end_of_record
     // Create analysis results with test functions
     let results = AnalysisResults {
         project_path: temp_dir.path().to_path_buf(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: ComplexityReport {
             metrics: vec![FunctionMetrics {
                 column: None,
@@ -111,7 +111,7 @@ fn test_analyze_risk_with_coverage_invalid_lcov_path() {
 
     let results = AnalysisResults {
         project_path: temp_dir.path().to_path_buf(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: ComplexityReport {
             metrics: vec![FunctionMetrics {
                 column: None,
@@ -190,7 +190,7 @@ fn test_analyze_risk_without_coverage() {
 
     let results = AnalysisResults {
         project_path: temp_dir.path().to_path_buf(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: ComplexityReport {
             metrics: vec![FunctionMetrics {
                 column: None,
@@ -282,7 +282,7 @@ end_of_record
 
     let results = AnalysisResults {
         project_path: temp_dir.path().to_path_buf(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: ComplexityReport {
             metrics: vec![], // Empty metrics
             summary: ComplexitySummary {

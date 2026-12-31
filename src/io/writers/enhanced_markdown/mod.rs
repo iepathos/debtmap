@@ -128,7 +128,7 @@ impl<W: Write> EnhancedMarkdownWriter<W> {
         writeln!(
             self.writer,
             "**Generated**: {}",
-            chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
+            jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S")
         )?;
         writeln!(
             self.writer,
@@ -331,7 +331,7 @@ mod tests {
         DebtType as CoreDebtType, DependencyReport, FunctionMetrics, Priority as CorePriority,
         TechnicalDebtReport,
     };
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::collections::HashMap;
     use std::io::Cursor;
     use std::path::PathBuf;
@@ -387,7 +387,7 @@ mod tests {
 
         AnalysisResults {
             project_path: PathBuf::from("/test"),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity: ComplexityReport {
                 metrics,
                 summary: ComplexitySummary {

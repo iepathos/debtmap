@@ -122,7 +122,7 @@ mod tests {
         Priority, TechnicalDebtReport,
     };
     use crate::effects::run_effect;
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::collections::HashMap;
     use std::path::PathBuf;
     use tempfile::TempDir;
@@ -172,7 +172,7 @@ mod tests {
 
         AnalysisResults {
             project_path: PathBuf::from("/test/project"),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity: ComplexityReport {
                 metrics,
                 summary: ComplexitySummary {

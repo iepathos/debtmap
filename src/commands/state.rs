@@ -85,7 +85,7 @@ pub struct AnalyzeConfig<State = Unvalidated> {
     pub functional_analysis_profile: Option<cli::FunctionalAnalysisProfile>,
     pub no_tui: bool,
     pub show_filter_stats: bool,
-    pub reference_time: chrono::DateTime<chrono::Utc>,
+    pub reference_time: jiff::Timestamp,
 
     // Phantom type to encode validation state
     _state: PhantomData<State>,
@@ -137,7 +137,7 @@ impl AnalyzeConfig<Unvalidated> {
         functional_analysis_profile: Option<cli::FunctionalAnalysisProfile>,
         no_tui: bool,
         show_filter_stats: bool,
-        reference_time: chrono::DateTime<chrono::Utc>,
+        reference_time: jiff::Timestamp,
     ) -> Self {
         AnalyzeConfig {
             path,
@@ -402,7 +402,7 @@ mod tests {
             None,
             false,
             false,
-            chrono::Utc::now(),
+            jiff::Timestamp::now(),
         )
     }
 

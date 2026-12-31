@@ -20,10 +20,12 @@ pub mod metrics;
 pub mod monadic;
 pub mod parsing;
 pub mod refined;
+pub(crate) mod timestamp;
 pub mod traits;
 pub mod types;
 
-use chrono::{DateTime, Utc};
+/// UTC instant used in analysis results, configuration and saved checkpoints.
+pub use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -31,7 +33,7 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AnalysisResults {
     pub project_path: PathBuf,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub complexity: ComplexityReport,
     pub technical_debt: TechnicalDebtReport,
     pub dependencies: DependencyReport,

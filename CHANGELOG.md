@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Total Items Analyzed` now counts all deduplicated findings before Markdown selection. Use `Items Displayed` for the previous count.
   - The report lists how many findings it excluded at file level or through `--top` and `--tail`, including how many of those findings were Critical.
 
+### Security
+
+- Updated `git2` to 0.22 to address [RUSTSEC-2026-0706](https://rustsec.org/advisories/RUSTSEC-2026-0706.html). Invalid Git paths can no longer cause a search to include unrelated files.
+- Replaced the unmaintained [Chrono](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) and [unsafe-libyaml](https://rustsec.org/advisories/RUSTSEC-2024-0449.html) dependencies with Jiff and the serialization features of `serde-saphyr`.
+
+### Rust library compatibility
+
+- **Breaking change for Rust callers** - Use `debtmap::core::Timestamp` (Jiff's `Timestamp`) in place of `chrono::DateTime<Utc>`. Use `Timestamp::now()` to set a reference time. Saved RFC 3339 timestamps remain readable.
+- Callers that pass Git objects to the Git history API need `git2` 0.22.
+
 ### Dependencies
 
 - Regenerated `Cargo.lock` with Rust 1.89-compatible versions, including `serde_json` 1.0.158 and `libz-sys` 1.1.33.

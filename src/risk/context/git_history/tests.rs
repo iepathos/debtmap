@@ -269,12 +269,12 @@ fn test_history_confidence_preserves_neutral_and_capped_contributions() {
 
 #[test]
 fn test_function_context_confidence_excludes_introduction_and_keeps_raw_ratio() {
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let history = function_level::FunctionHistory {
         introduction_commit: Some("created".to_string()),
         total_commits: 1,
         bug_fix_count: 1,
-        introduced: Some(now - chrono::Duration::days(30)),
+        introduced: Some(now - jiff::SignedDuration::from_hours(24 * 30)),
         ..Default::default()
     };
     let context =
@@ -486,7 +486,7 @@ fn test_gather_integration() -> Result<()> {
         file_path: PathBuf::from("test.rs"),
         function_name: "main".to_string(),
         line_range: (1, 10),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let context = provider.gather(&target)?;
@@ -738,7 +738,7 @@ println!("modified");
         "my_func should have 0% bug density"
     );
     assert_eq!(
-        history.change_frequency(chrono::Utc::now()),
+        history.change_frequency(jiff::Timestamp::now()),
         0.0,
         "my_func should have 0 change frequency"
     );
@@ -775,7 +775,7 @@ fn test_function_history_git2_matches_subprocess() -> Result<()> {
         "my_func",
         (1, 5),
         &blame_cache,
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     )?;
 
     let git2 = function_level::get_function_history_git2(
@@ -878,7 +878,7 @@ fn test_batched_function_preload_matches_direct_lookup() -> Result<()> {
         file_path: PathBuf::from("test.rs"),
         function_name: "alpha".to_string(),
         line_range: (1, 1),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
     let ctx_alpha = provider.gather(&target_alpha)?;
     assert_eq!(ctx_alpha.provider, "git_history");
@@ -888,7 +888,7 @@ fn test_batched_function_preload_matches_direct_lookup() -> Result<()> {
         file_path: PathBuf::from("test.rs"),
         function_name: "beta".to_string(),
         line_range: (2, 4),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
     let ctx_beta = provider.gather(&target_beta)?;
     if let ContextDetails::Historical {
@@ -920,7 +920,7 @@ fn test_preloaded_missing_function_does_not_reopen_git_repository() -> Result<()
         file_path: PathBuf::from("test.rs"),
         function_name: "missing".to_string(),
         line_range: (1, 1),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     // Make a repeated repository scan fail, while retaining the completed snapshot.
@@ -1022,7 +1022,7 @@ println!("fixed");
         file_path: PathBuf::from("test.rs"),
         function_name: "stable_func".to_string(),
         line_range: (1, 1),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
     let context_stable = provider.gather(&target_stable)?;
     if let ContextDetails::Historical { bug_density, .. } = context_stable.details {
@@ -1041,7 +1041,7 @@ println!("fixed");
         file_path: PathBuf::from("test.rs"),
         function_name: "buggy_func".to_string(),
         line_range: (3, 5),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
     let context_buggy = provider.gather(&target_buggy)?;
     if let ContextDetails::Historical { bug_density, .. } = context_buggy.details {
@@ -1074,7 +1074,7 @@ fn test_gather_falls_back_to_file_level() -> Result<()> {
         file_path: PathBuf::from("test.rs"),
         function_name: String::new(), // Empty - triggers fallback
         line_range: (1, 1),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
     let context = provider.gather(&target)?;
 
@@ -1350,7 +1350,7 @@ fn test_git_history_via_context_aggregator() -> Result<()> {
         file_path: PathBuf::from("src/lib.rs"),
         function_name: "nonexistent_function".to_string(),
         line_range: (1, 100),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let context_map = aggregator.analyze(&target);
