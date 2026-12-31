@@ -18,9 +18,9 @@ use crate::{
     risk::lcov::LcovData,
     time_span,
 };
-use chrono::{DateTime, Utc};
 use dashmap::DashMap;
 use indicatif::ParallelProgressIterator;
+use jiff::Timestamp;
 use parking_lot::Mutex;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -51,7 +51,7 @@ pub struct ParallelUnifiedAnalysisOptions {
     pub batch_size: usize,
     pub progress: bool,
     /// Reference time for analysis (for determinism)
-    pub reference_time: DateTime<Utc>,
+    pub reference_time: Timestamp,
 }
 
 impl Default for ParallelUnifiedAnalysisOptions {
@@ -61,7 +61,7 @@ impl Default for ParallelUnifiedAnalysisOptions {
             jobs: None,
             batch_size: 100,
             progress: true,
-            reference_time: Utc::now(),
+            reference_time: Timestamp::now(),
         }
     }
 }

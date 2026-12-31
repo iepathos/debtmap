@@ -586,11 +586,11 @@ mod tests {
     #[test]
     fn test_get_top_complex_functions() {
         use crate::core::ComplexitySummary;
-        use chrono::Utc;
+        use jiff::Timestamp;
 
         let results = AnalysisResults {
             project_path: PathBuf::from("test_project"),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity: ComplexityResults {
                 metrics: vec![
                     FunctionMetrics {

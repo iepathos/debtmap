@@ -1,5 +1,5 @@
-use chrono::Utc;
 use debtmap::*;
+use jiff::Timestamp;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 fn test_output_json_format() {
     let results = AnalysisResults {
         project_path: PathBuf::from("/test/project"),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: ComplexityReport {
             metrics: vec![FunctionMetrics {
                 column: None,
@@ -83,7 +83,7 @@ fn test_output_json_format() {
 fn test_output_markdown_format() {
     let results = AnalysisResults {
         project_path: PathBuf::from("/test/project"),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: ComplexityReport {
             metrics: vec![],
             summary: ComplexitySummary {

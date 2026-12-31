@@ -140,7 +140,7 @@ fn exit_tui_mode() {
 
 fn print_header() {
     let platform = std::env::consts::OS;
-    let timestamp = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC");
+    let timestamp = jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC");
 
     eprintln!("╔══════════════════════════════════════════════════════════════════════════════╗");
     eprintln!("║                           DEBTMAP CRASH REPORT                               ║");

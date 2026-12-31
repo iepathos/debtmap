@@ -93,7 +93,7 @@ mod tests {
         ActionableRecommendation, DebtType, FunctionRole, ImpactMetrics, Location, UnifiedAnalysis,
         UnifiedDebtItem, UnifiedScore,
     };
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::collections::HashMap;
     use std::io::Cursor;
     use std::path::PathBuf;
@@ -249,7 +249,7 @@ mod tests {
 
         AnalysisResults {
             project_path: PathBuf::from("/test"),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity: ComplexityReport {
                 summary: ComplexitySummary {
                     total_functions: 10,

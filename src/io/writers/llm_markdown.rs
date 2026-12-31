@@ -805,7 +805,7 @@ impl<W: Write> OutputWriter for LlmMarkdownWriter<W> {
         writeln!(
             self.writer,
             "- Generated: {}",
-            results.timestamp.format("%Y-%m-%dT%H:%M:%SZ")
+            results.timestamp.strftime("%Y-%m-%dT%H:%M:%SZ")
         )?;
         writeln!(self.writer, "- Project: {}", results.project_path.display())?;
         writeln!(self.writer)?;

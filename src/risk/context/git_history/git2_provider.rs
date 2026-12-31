@@ -19,8 +19,8 @@
 //! - Thread-safe design (creates new Repository per operation for rayon compatibility)
 
 use anyhow::{Context as _, Result};
-use chrono::{DateTime, TimeZone, Utc};
 use git2::{BlameOptions, DiffOptions, Oid, Repository, Sort};
+use jiff::Timestamp;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone)]
 pub struct CommitStats {
     pub hash: git2::Oid,
-    pub date: DateTime<Utc>,
+    pub date: Timestamp,
     pub message: String,
     pub author_email: String,
     pub files: Vec<FileStats>,
@@ -129,7 +129,7 @@ impl Git2Repository {
     ///
     /// # Returns
     /// * Age in days, or 0 if file has no git history
-    pub fn file_age_days(&self, file_path: &Path, now: DateTime<Utc>) -> Result<u32> {
+    pub fn file_age_days(&self, file_path: &Path, now: Timestamp) -> Result<u32> {
         let repo = self.open_repo()?;
         let relative_path = self.to_relative_path(file_path);
 
@@ -142,20 +142,10 @@ impl Git2Repository {
             .filter_map(|oid| repo.find_commit(oid).ok())
             .find(|commit| self.commit_touches_file(&repo, commit, &relative_path));
 
-        match first_commit {
-            Some(commit) => {
-                let time = commit.time();
-                let commit_date = Utc.timestamp_opt(time.seconds(), 0).single();
-                match commit_date {
-                    Some(date) => {
-                        let age = now.signed_duration_since(date);
-                        Ok(age.num_days().max(0) as u32)
-                    }
-                    None => Ok(0),
-                }
-            }
-            None => Ok(0),
-        }
+        Ok(first_commit
+            .and_then(|commit| Timestamp::from_second(commit.time().seconds()).ok())
+            .map(|date| super::elapsed_days(date, now))
+            .unwrap_or(0))
     }
 
     /// Get unique author emails for a file
@@ -190,7 +180,7 @@ impl Git2Repository {
     ///
     /// # Returns
     /// * Last modified date, or None if file has no git history
-    pub fn file_last_modified(&self, file_path: &Path) -> Result<Option<DateTime<Utc>>> {
+    pub fn file_last_modified(&self, file_path: &Path) -> Result<Option<Timestamp>> {
         let repo = self.open_repo()?;
         let relative_path = self.to_relative_path(file_path);
 
@@ -206,7 +196,7 @@ impl Git2Repository {
         match last_commit {
             Some(commit) => {
                 let time = commit.time();
-                Ok(Utc.timestamp_opt(time.seconds(), 0).single())
+                Ok(Timestamp::from_second(time.seconds()).ok())
             }
             None => Ok(None),
         }
@@ -270,7 +260,7 @@ impl Git2Repository {
         &self,
         file_path: &Path,
         pattern: &str,
-    ) -> Result<Option<(git2::Oid, DateTime<Utc>)>> {
+    ) -> Result<Option<(git2::Oid, Timestamp)>> {
         let repo = self.open_repo()?;
         let relative_path = self.to_relative_path(file_path);
 
@@ -282,7 +272,7 @@ impl Git2Repository {
             let commit = repo.find_commit(oid)?;
             if self.commit_introduces_pattern(&repo, &commit, &relative_path, pattern)? {
                 let time = commit.time();
-                if let Some(date) = Utc.timestamp_opt(time.seconds(), 0).single() {
+                if let Ok(date) = Timestamp::from_second(time.seconds()) {
                     return Ok(Some((oid, date)));
                 }
             }
@@ -327,7 +317,7 @@ impl Git2Repository {
         let mut revwalk = repo.revwalk()?;
         revwalk.push_head()?;
         // Equivalent to `git log <after_commit>..HEAD` (exclude intro and its ancestors).
-        if after_commit != Oid::ZERO_SHA1 {
+        if !after_commit.is_zero() {
             revwalk.hide(after_commit)?;
         }
         revwalk.set_sorting(Sort::TIME)?;
@@ -394,10 +384,8 @@ impl Git2Repository {
             Err(_) => return false,
         };
 
-        let file_str = file_path.to_string_lossy();
-
         // Check if file exists in this commit's tree
-        if tree.get_path(Path::new(file_str.as_ref())).is_err() {
+        if tree.get_path(file_path).is_err() {
             return false;
         }
 
@@ -406,7 +394,9 @@ impl Git2Repository {
         let parent_tree = parent.and_then(|p| p.tree().ok());
 
         let mut diff_opts = DiffOptions::new();
-        diff_opts.pathspec(file_str.as_ref());
+        if diff_opts.pathspec(file_path).is_err() {
+            return false;
+        }
 
         let diff =
             match repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut diff_opts)) {
@@ -420,10 +410,7 @@ impl Git2Repository {
     /// Convert commit to basic stats (without file details)
     fn commit_to_basic_stats(&self, commit: &git2::Commit) -> Result<Option<CommitStats>> {
         let time = commit.time();
-        let date = Utc
-            .timestamp_opt(time.seconds(), 0)
-            .single()
-            .unwrap_or_else(Utc::now);
+        let date = Timestamp::from_second(time.seconds()).unwrap_or_else(|_| Timestamp::now());
 
         Ok(Some(CommitStats {
             hash: commit.id(),
@@ -504,7 +491,7 @@ pub fn commit_pickaxe_changes_pattern(
 #[derive(Debug, Clone, Default)]
 pub struct FileFunctionRecord {
     pub introduction_oid: Option<git2::Oid>,
-    pub introduction_date: Option<DateTime<Utc>>,
+    pub introduction_date: Option<Timestamp>,
     pub modifications: Vec<CommitStats>,
 }
 
@@ -512,7 +499,7 @@ pub struct FileFunctionRecord {
 #[derive(Debug, Clone)]
 struct CommitFunctionData {
     oid: Oid,
-    date: DateTime<Utc>,
+    date: Timestamp,
     message: String,
     author_email: String,
     /// Churn (additions + deletions) per file touched in this commit.
@@ -524,7 +511,7 @@ struct CommitFunctionData {
 /// File-level commit scan exported for building `BatchedGitHistory`.
 #[derive(Debug, Clone)]
 pub struct FileCommitScan {
-    pub date: DateTime<Utc>,
+    pub date: Timestamp,
     pub message: String,
     pub author_email: String,
     pub file_churn: HashMap<PathBuf, usize>,
@@ -751,10 +738,7 @@ fn process_commit_for_function_history(
         }
     }
 
-    let date = Utc
-        .timestamp_opt(commit.time().seconds(), 0)
-        .single()
-        .unwrap_or_else(Utc::now);
+    let date = Timestamp::from_second(commit.time().seconds()).unwrap_or_else(|_| Timestamp::now());
     let message = commit.message().unwrap_or("").to_string();
     let author_email = commit.author().email().unwrap_or("").to_string();
     Ok(Some(CommitFunctionData {
@@ -819,7 +803,9 @@ pub fn commit_diff_matches_regex(
     let tree = commit.tree()?;
 
     let mut diff_opts = DiffOptions::new();
-    diff_opts.pathspec(file_path.to_string_lossy().as_ref());
+    diff_opts
+        .pathspec(file_path)
+        .context("Invalid Git diff path")?;
 
     let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut diff_opts))?;
 
@@ -1219,9 +1205,16 @@ mod tests {
         let repo = Git2Repository::open(&repo_path)?;
 
         // Use a pattern that matches the changed line in all commits
-        // Pass a zero OID that won't match any commit, so we get all modifications
-        let zero_oid = git2::Oid::ZERO_SHA1;
-        let modifications = repo.find_modifications(Path::new("test.rs"), "marker", zero_oid)?;
+        // Both zero IDs select the full history, regardless of the repository format.
+        let modifications =
+            repo.find_modifications(Path::new("test.rs"), "marker", Oid::ZERO_SHA1)?;
+        let all = repo.find_modifications(Path::new("test.rs"), "marker", Oid::ZERO_SHA256)?;
+        assert!(
+            modifications
+                .iter()
+                .map(|c| c.hash)
+                .eq(all.iter().map(|c| c.hash))
+        );
 
         // All three commits change a line containing "marker"
         assert_eq!(modifications.len(), 3, "Expected 3 modifications");
@@ -1489,6 +1482,18 @@ mod tests {
                 .collect::<Vec<_>>()
         );
 
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_pathspec_cannot_match_an_unrelated_file() -> Result<()> {
+        let (_temp, repo_path) = setup_test_repo()?;
+        create_and_commit_file(&repo_path, "test.rs", "fn unrelated() {}", "Initial")?;
+        let repo = Repository::open(&repo_path)?;
+        let head = repo.head()?.peel_to_commit()?;
+        let regex = regex::Regex::new("unrelated")?;
+        let result = commit_diff_matches_regex(&repo, &head, Path::new("bad\0path"), &regex);
+        assert!(result.is_err());
         Ok(())
     }
 

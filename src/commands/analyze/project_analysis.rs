@@ -20,7 +20,7 @@ use crate::tui::app::StageStatus;
 use crate::utils::{analysis_helpers, language_parser};
 use crate::{analysis_utils, core::DebtItem};
 use anyhow::{Context, Result};
-use chrono::Utc;
+use jiff::Timestamp;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -468,7 +468,7 @@ fn build_analysis_results(
 
     AnalysisResults {
         project_path: path,
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: complexity_report,
         technical_debt,
         dependencies,

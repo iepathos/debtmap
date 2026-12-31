@@ -154,7 +154,7 @@ mod tests {
 
     fn create_test_results() -> AnalysisResults {
         use crate::core::{DependencyReport, TechnicalDebtReport};
-        use chrono::Utc;
+        use jiff::Timestamp;
 
         let metrics = vec![
             FunctionMetrics {
@@ -221,7 +221,7 @@ mod tests {
 
         AnalysisResults {
             project_path: PathBuf::from("/test"),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity: ComplexityReport {
                 summary: ComplexitySummary {
                     total_functions: 2,

@@ -86,7 +86,7 @@ mod tests {
     };
     use crate::env::AnalysisEnv;
     use crate::testkit::DebtmapTestEnv;
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
 
@@ -135,7 +135,7 @@ mod tests {
 
         AnalysisResults {
             project_path: PathBuf::from("/test/project"),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity: ComplexityReport {
                 metrics,
                 summary: ComplexitySummary {

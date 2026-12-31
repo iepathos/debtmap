@@ -1,5 +1,5 @@
 use super::super::priority::TestTarget;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -14,7 +14,7 @@ pub struct ROILearningSystem {
 pub struct ROIOutcome {
     pub prediction: ROIPrediction,
     pub actual: ROIActual,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub context: OutcomeContext,
 }
 
@@ -62,7 +62,7 @@ impl ROILearningSystem {
         prediction: ROIPrediction,
         actual: ROIActual,
         target: &TestTarget,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) {
         let outcome = ROIOutcome {
             prediction,
@@ -226,7 +226,7 @@ mod tests {
                 test_cases_written: 5,
                 coverage_achieved: 0.8,
             },
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             context: OutcomeContext {
                 module_type: "Core".to_string(),
                 complexity_level: "Medium".to_string(),

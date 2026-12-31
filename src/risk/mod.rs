@@ -36,7 +36,7 @@ pub mod thresholds;
 
 use crate::collections::Vector;
 use crate::core::ComplexityMetrics;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -125,7 +125,7 @@ pub struct RiskAnalyzer {
     debt_threshold: Option<f64>,
     context_aggregator: Option<Arc<ContextAggregator>>,
     /// Reference time for deterministic analysis (Spec 214)
-    pub reference_time: DateTime<Utc>,
+    pub reference_time: Timestamp,
 }
 
 impl Clone for RiskAnalyzer {
@@ -151,14 +151,14 @@ impl Default for RiskAnalyzer {
             debt_score: None,
             debt_threshold: None,
             context_aggregator: None,
-            reference_time: Utc::now(),
+            reference_time: Timestamp::now(),
         }
     }
 }
 
 impl RiskAnalyzer {
     /// Set the reference time for analysis (for determinism)
-    pub fn with_reference_time(mut self, time: DateTime<Utc>) -> Self {
+    pub fn with_reference_time(mut self, time: Timestamp) -> Self {
         self.reference_time = time;
         self
     }

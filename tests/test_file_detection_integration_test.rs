@@ -130,7 +130,7 @@ fn test_analysis_results_contains_file_contexts() {
 
     let results = AnalysisResults {
         project_path: PathBuf::from("."),
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
         complexity: debtmap::core::ComplexityReport {
             metrics: vec![],
             summary: debtmap::core::ComplexitySummary {

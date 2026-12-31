@@ -50,7 +50,7 @@ fn test_context_aggregator_default() {
         file_path: PathBuf::from("src/lib.rs"),
         function_name: "test_func".to_string(),
         line_range: (1, 10),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let context_map = aggregator.analyze(&target);
@@ -67,7 +67,7 @@ fn test_context_aggregator_new() {
         file_path: PathBuf::from("src/lib.rs"),
         function_name: "test_func".to_string(),
         line_range: (1, 10),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let context_map = aggregator.analyze(&target);
@@ -91,7 +91,7 @@ fn test_context_aggregator_with_provider() {
         file_path: PathBuf::from("src/lib.rs"),
         function_name: "test_func".to_string(),
         line_range: (1, 10),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let context_map = aggregator.analyze(&target);
@@ -116,7 +116,7 @@ fn test_context_aggregator_with_failing_provider() {
         file_path: PathBuf::from("src/lib.rs"),
         function_name: "test_func".to_string(),
         line_range: (1, 10),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let context_map = aggregator.analyze(&target);
@@ -141,7 +141,7 @@ fn test_context_aggregator_cache() {
         file_path: PathBuf::from("src/lib.rs"),
         function_name: "test_func".to_string(),
         line_range: (1, 10),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     // First call
@@ -171,7 +171,7 @@ fn test_context_aggregator_clear_cache() {
         file_path: PathBuf::from("src/lib.rs"),
         function_name: "test_func".to_string(),
         line_range: (1, 10),
-        reference_time: chrono::Utc::now(),
+        reference_time: jiff::Timestamp::now(),
     };
 
     let _ = aggregator.analyze(&target);

@@ -46,7 +46,7 @@ pub struct UnifiedAnalysisOptions<'a> {
     /// When present, avoids re-parsing files during analysis.
     pub extracted_data: Option<HashMap<PathBuf, ExtractedFileData>>,
     /// Reference time for deterministic analysis (Spec 214)
-    pub reference_time: chrono::DateTime<chrono::Utc>,
+    pub reference_time: jiff::Timestamp,
 }
 
 /// Owned options for unified analysis.

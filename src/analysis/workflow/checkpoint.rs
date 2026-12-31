@@ -37,7 +37,7 @@ pub struct Checkpoint {
     pub config: AnalysisConfig,
 
     /// Timestamp when checkpoint was created.
-    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub created_at: jiff::Timestamp,
 
     /// Optional metrics (if they fit in memory and are serializable).
     pub metrics_count: Option<usize>,
@@ -53,7 +53,7 @@ impl Checkpoint {
             version: Self::CURRENT_VERSION,
             phase: state.phase,
             config: state.config.clone(),
-            created_at: chrono::Utc::now(),
+            created_at: jiff::Timestamp::now(),
             metrics_count: state.results.metrics.as_ref().map(|m| m.len()),
         }
     }
@@ -172,6 +172,19 @@ mod tests {
     }
 
     #[test]
+    fn checkpoint_accepts_legacy_utc_and_offset_timestamps() -> Result<()> {
+        let state = AnalysisState::new(create_test_config());
+        let mut saved = serde_json::to_value(Checkpoint::from_state(&state))?;
+        let utc = "2026-12-30T22:12:34.123456789Z";
+        for timestamp in [utc, "2026-12-30T16:12:34.123456789-06:00"] {
+            saved["created_at"] = timestamp.into();
+            let checkpoint: Checkpoint = serde_json::from_value(saved.clone())?;
+            assert_eq!(serde_json::to_value(checkpoint)?["created_at"], utc);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn test_checkpoint_roundtrip() {
         let config = create_test_config();
         let state = AnalysisState::new(config.clone());
@@ -222,7 +235,7 @@ mod tests {
                 version: Checkpoint::CURRENT_VERSION,
                 phase: input_phase,
                 config: create_test_config(),
-                created_at: chrono::Utc::now(),
+                created_at: jiff::Timestamp::now(),
                 metrics_count: None,
             };
 
@@ -249,7 +262,7 @@ mod tests {
             version: Checkpoint::CURRENT_VERSION + 10,
             phase: AnalysisPhase::Initialized,
             config: create_test_config(),
-            created_at: chrono::Utc::now(),
+            created_at: jiff::Timestamp::now(),
             metrics_count: None,
         };
 

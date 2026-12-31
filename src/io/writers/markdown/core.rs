@@ -71,7 +71,7 @@ impl<W: Write> MarkdownWriter<W> {
             String::new(),
             format!(
                 "Generated: {}",
-                results.timestamp.format("%Y-%m-%d %H:%M:%S UTC")
+                results.timestamp.strftime("%Y-%m-%d %H:%M:%S UTC")
             ),
             "Version: 0.1.0".to_string(),
             String::new(),

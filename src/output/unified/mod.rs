@@ -247,7 +247,7 @@ fn build_unified_output(
         format_version: LEGACY_UNIFIED_FORMAT_VERSION.to_string(),
         metadata: OutputMetadata {
             debtmap_version: env!("CARGO_PKG_VERSION").to_string(),
-            generated_at: chrono::Utc::now().to_rfc3339(),
+            generated_at: crate::core::timestamp::format_rfc3339(jiff::Timestamp::now()),
             project_root: None,
             analysis_type: "unified".to_string(),
         },

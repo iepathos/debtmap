@@ -137,7 +137,7 @@ mod stress_tests {
             jobs: None, // Use all available cores
             batch_size: 100,
             progress: false,
-            reference_time: chrono::Utc::now(),
+            reference_time: jiff::Timestamp::now(),
         };
 
         let mut builder = ParallelUnifiedAnalysisBuilder::new(call_graph, options);
@@ -205,7 +205,7 @@ mod stress_tests {
             jobs: None,      // Use all available cores
             batch_size: 200, // Larger batches for better efficiency
             progress: false,
-            reference_time: chrono::Utc::now(),
+            reference_time: jiff::Timestamp::now(),
         };
 
         let mut builder = ParallelUnifiedAnalysisBuilder::new(call_graph, options);
@@ -263,7 +263,7 @@ mod stress_tests {
             jobs: Some(2),  // Limit to 2 threads to reduce memory pressure
             batch_size: 50, // Small batches
             progress: false,
-            reference_time: chrono::Utc::now(),
+            reference_time: jiff::Timestamp::now(),
         };
 
         let mut builder = ParallelUnifiedAnalysisBuilder::new(call_graph, options);
@@ -333,7 +333,7 @@ mod stress_tests {
             jobs: Some(4),
             batch_size: 100,
             progress: false,
-            reference_time: chrono::Utc::now(),
+            reference_time: jiff::Timestamp::now(),
         };
 
         let mut builder = ParallelUnifiedAnalysisBuilder::new(call_graph, options);
@@ -383,7 +383,7 @@ mod stress_tests {
                 jobs: Some(4),
                 batch_size: 100,
                 progress: false,
-                reference_time: chrono::Utc::now(),
+                reference_time: jiff::Timestamp::now(),
             };
 
             let mut builder = ParallelUnifiedAnalysisBuilder::new(call_graph.clone(), options);

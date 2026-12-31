@@ -7,7 +7,7 @@ use crate::risk::priority::{ModuleType, TestTarget};
 use crate::risk::roi::effort::{AdvancedEffortModel, ComplexityLevel};
 use crate::risk::roi::learning::{ROIActual, ROIPrediction};
 use crate::risk::roi::reduction::AdvancedRiskReductionModel;
-use chrono::Utc;
+use jiff::Timestamp;
 use std::path::PathBuf;
 
 fn create_test_target(
@@ -199,7 +199,7 @@ fn test_learning_system() {
         coverage_achieved: 75.0,
     };
 
-    learning.record_outcome(prediction, actual, &target, Utc::now());
+    learning.record_outcome(prediction, actual, &target, Timestamp::now());
 
     // Adjustment should reflect the actual being less effort than predicted
     let adjusted = learning.adjust_estimate(5.0, &target);

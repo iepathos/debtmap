@@ -147,7 +147,7 @@ pub struct AnalysisResult {
     pub debt_items: Vec<DebtItem>,
     pub total_score: f64,
     pub metrics: ProjectMetrics,
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: jiff::Timestamp,
 }
 
 /// Project-level metrics

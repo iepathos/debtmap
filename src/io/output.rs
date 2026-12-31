@@ -138,7 +138,7 @@ mod tests {
         AnalysisResults, ComplexityReport, ComplexitySummary, DebtItem, DebtType, DependencyReport,
         FunctionMetrics, Priority, TechnicalDebtReport,
     };
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::collections::HashMap;
     use std::path::PathBuf;
 
@@ -187,7 +187,7 @@ mod tests {
 
         AnalysisResults {
             project_path: PathBuf::from("/test/project"),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity: ComplexityReport {
                 metrics: metrics.clone(),
                 summary: ComplexitySummary {

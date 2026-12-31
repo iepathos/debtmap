@@ -179,7 +179,7 @@ pub fn to_json_output(view: &PreparedDebtView, include_scoring_details: bool) ->
         format_version: "prepared-view-1".to_string(),
         metadata: JsonMetadata {
             debtmap_version: env!("CARGO_PKG_VERSION").to_string(),
-            generated_at: chrono::Utc::now().to_rfc3339(),
+            generated_at: crate::core::timestamp::format_rfc3339(jiff::Timestamp::now()),
             project_root: None,
         },
         summary: convert_summary(&view.summary),

@@ -45,7 +45,7 @@ pub fn perform_unified_analysis(
     verbose_macro_warnings: bool,
     show_macro_stats: bool,
 ) -> Result<UnifiedAnalysis> {
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     perform_unified_analysis_with_options(UnifiedAnalysisOptions {
         results,
         coverage_file,
@@ -394,7 +394,7 @@ struct ContextStageOptions<'a> {
     context_providers: Option<Vec<String>>,
     disable_context: Option<Vec<String>>,
     results: &'a AnalysisResults,
-    reference_time: chrono::DateTime<chrono::Utc>,
+    reference_time: jiff::Timestamp,
 }
 
 fn load_context_stage(options: ContextStageOptions<'_>) -> Option<risk::RiskAnalyzer> {
@@ -445,7 +445,7 @@ struct DebtScoringOptions<'a> {
     jobs: usize,
     extracted_data:
         Option<std::collections::HashMap<PathBuf, crate::extraction::ExtractedFileData>>,
-    reference_time: chrono::DateTime<chrono::Utc>,
+    reference_time: jiff::Timestamp,
 }
 
 fn run_debt_scoring_stage(options: DebtScoringOptions<'_>) -> UnifiedAnalysis {
@@ -498,7 +498,7 @@ pub fn create_unified_analysis_with_exclusions(
     aggregation_method: Option<String>,
     min_problematic: Option<usize>,
     no_god_object: bool,
-    reference_time: chrono::DateTime<chrono::Utc>,
+    reference_time: jiff::Timestamp,
 ) -> UnifiedAnalysis {
     let enriched_metrics =
         call_graph_integration::populate_call_graph_data(metrics.to_vec(), call_graph);
@@ -547,7 +547,7 @@ fn create_unified_analysis_with_exclusions_and_timing(
     extracted_data: Option<
         std::collections::HashMap<PathBuf, crate::extraction::ExtractedFileData>,
     >,
-    reference_time: chrono::DateTime<chrono::Utc>,
+    reference_time: jiff::Timestamp,
 ) -> UnifiedAnalysis {
     create_scheduled_analysis(
         metrics,
@@ -586,7 +586,7 @@ fn create_scheduled_analysis(
     extracted_data: Option<
         std::collections::HashMap<PathBuf, crate::extraction::ExtractedFileData>,
     >,
-    reference_time: chrono::DateTime<chrono::Utc>,
+    reference_time: jiff::Timestamp,
 ) -> UnifiedAnalysis {
     use parallel_unified_analysis::ParallelUnifiedAnalysisOptions;
 
@@ -1131,7 +1131,7 @@ fn build_risk_analyzer(
     context_providers: Option<Vec<String>>,
     disable_context: Option<Vec<String>>,
     results: &AnalysisResults,
-    reference_time: chrono::DateTime<chrono::Utc>,
+    reference_time: jiff::Timestamp,
 ) -> Option<risk::RiskAnalyzer> {
     if !enable_context {
         return None;

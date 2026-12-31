@@ -1,6 +1,5 @@
 // Analysis helper functions for direct library API testing
 use anyhow::Result;
-use chrono::Utc;
 use debtmap::analyzers::{analyze_file, get_analyzer, get_analyzer_with_context};
 use debtmap::core::{
     AnalysisResults, ComplexityReport, ComplexitySummary, DebtItem, DebtType, DependencyReport,
@@ -10,6 +9,7 @@ use debtmap::debt::{
     patterns::{find_code_smells_with_suppression, find_todos_and_fixmes_with_suppression},
     suppression::parse_suppression_comments,
 };
+use jiff::Timestamp;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -90,7 +90,7 @@ pub fn analyze_file_directly(file_path: &Path) -> Result<AnalysisResults> {
     // Create AnalysisResults
     Ok(AnalysisResults {
         project_path: file_path.parent().unwrap_or(Path::new(".")).to_path_buf(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: complexity_report,
         technical_debt: TechnicalDebtReport {
             items: all_debt_items,

@@ -7,7 +7,7 @@ use crate::{
     debt, io,
 };
 use anyhow::{Context, Result};
-use chrono::Utc;
+use jiff::Timestamp;
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 
@@ -38,7 +38,7 @@ pub fn analyze_project(
 
     Ok(AnalysisResults {
         project_path: path,
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         complexity: complexity_report,
         technical_debt,
         dependencies,

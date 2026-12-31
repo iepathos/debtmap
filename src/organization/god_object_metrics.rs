@@ -1,5 +1,5 @@
 use super::{GodObjectAnalysis, GodObjectConfidence};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -30,7 +30,7 @@ impl GodObjectMetrics {
     /// Record a new snapshot of god object analysis
     pub fn record_snapshot(&mut self, file_path: PathBuf, analysis: GodObjectAnalysis) {
         let snapshot = GodObjectSnapshot {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             file_path,
             is_god_object: analysis.is_god_object,
             method_count: analysis.method_count,
@@ -165,7 +165,7 @@ impl GodObjectMetrics {
 /// A single snapshot of god object analysis at a point in time
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GodObjectSnapshot {
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub file_path: PathBuf,
     pub is_god_object: bool,
     pub method_count: usize,
@@ -191,8 +191,8 @@ pub struct MetricsSummary {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileMetricHistory {
     pub file_path: PathBuf,
-    pub first_seen: DateTime<Utc>,
-    pub last_seen: DateTime<Utc>,
+    pub first_seen: Timestamp,
+    pub last_seen: Timestamp,
     pub max_methods: usize,
     pub max_score: f64,
     pub current_is_god_object: bool,
