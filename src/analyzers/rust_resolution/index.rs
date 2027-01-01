@@ -18,7 +18,7 @@ mod syntax;
 mod workspace;
 mod workspace_membership;
 pub use syntax::{SignatureSyntax, TypeSyntax};
-pub(crate) use workspace::DeclarationCollector;
+pub(crate) use workspace::{DeclarationCollector, KnownPaths, share_known};
 #[path = "index/collect.rs"]
 mod collect;
 #[path = "index/expansion.rs"]
@@ -45,10 +45,11 @@ mod tests;
 mod values;
 
 use adjustments::*;
+use foldhash::{HashMap, HashMapExt, HashSet};
 use helpers::*;
 use matching::*;
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const EXPANSION_LIMIT: usize = 32;
 pub type Substitutions = HashMap<String, TypeFact>;
@@ -165,6 +166,9 @@ pub struct WorkspaceIndex {
     contexts: HashMap<PathBuf, Vec<Context>>,
     roots: HashMap<PathBuf, HashSet<PathBuf>>,
     workspace_membership: HashMap<PathBuf, usize>,
+    /// Workspace of each declaration and callable, by position.
+    declaration_workspaces: Vec<Option<usize>>,
+    callable_workspaces: Vec<Option<usize>>,
     type_paths: HashMap<Vec<String>, Vec<usize>>,
     declaration_positions: HashMap<DeclarationId, usize>,
     callable_names: HashMap<String, Vec<usize>>,
@@ -172,11 +176,88 @@ pub struct WorkspaceIndex {
     callable_positions: HashMap<PathBuf, HashMap<(usize, Option<usize>), usize>>,
     imports_context: HashMap<Context, Vec<usize>>,
     imports_module: HashMap<Vec<String>, Vec<usize>>,
+    /// Memoized path resolution; only valid once the index is no longer mutated.
+    resolved_paths: ResolvedPaths,
+    /// Reexport expansions shared by every file in one workspace.
+    reexports: ReexportPaths,
+    /// Bytes of both memos charged against this index's budget.
+    reserved: AtomicUsize,
+    /// Bytes of `resolved_paths` included in `reserved`, so `finish` can release them.
+    resolved_reserved: AtomicUsize,
+}
+
+type ResolvedPaths = dashmap::DashMap<
+    (Vec<String>, Context, paths::Namespace),
+    Vec<Vec<String>>,
+    foldhash::fast::RandomState,
+>;
+
+type ReexportKey = (
+    Vec<String>,
+    Option<usize>,
+    Option<PathBuf>,
+    paths::Namespace,
+    u8,
+);
+
+type ReexportPaths = dashmap::DashMap<ReexportKey, Vec<Vec<String>>, foldhash::fast::RandomState>;
+
+/// Megabytes of resolved Rust paths and reexport expansions retained per index.
+pub const DEFAULT_RESOLUTION_CACHE_MB: usize = 256;
+
+static RESOLUTION_BUDGET: AtomicUsize = AtomicUsize::new(DEFAULT_RESOLUTION_CACHE_MB << 20);
+
+/// Cap each index's resolution memos. `0` recomputes every lookup.
+///
+/// The cap is process-wide. Bytes already reserved stay on the index that
+/// reserved them; dropping an index releases that index's reservation.
+pub fn set_resolution_cache_mb(megabytes: usize) {
+    RESOLUTION_BUDGET.store(megabytes.saturating_mul(1 << 20), Ordering::Relaxed);
+}
+
+impl WorkspaceIndex {
+    /// Charge `bytes` to this index. Another index in the same process has its own counter.
+    fn reserve_cache(&self, bytes: usize, resolved: bool) -> bool {
+        let budget = RESOLUTION_BUDGET.load(Ordering::Relaxed);
+        if budget == 0 {
+            return false;
+        }
+        // `Atomic::try_update` is newer than the MSRV, and `fetch_update`
+        // is only deprecated against the newest toolchain.
+        #[allow(deprecated)]
+        let reserved = self
+            .reserved
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                let next = used.saturating_add(bytes);
+                (next <= budget).then_some(next)
+            })
+            .is_ok();
+        if reserved && resolved {
+            self.resolved_reserved.fetch_add(bytes, Ordering::Relaxed);
+        }
+        reserved
+    }
+
+    fn reserve_resolved(&self, bytes: usize) -> bool {
+        self.reserve_cache(bytes, true)
+    }
+
+    fn reserve_reexport(&self, bytes: usize) -> bool {
+        self.reserve_cache(bytes, false)
+    }
+
+    /// `resolved_paths` keys include the module context, which `finish` rebases.
+    /// Those memos are dropped and their bytes return to this index's budget.
+    /// Reexport keys are a workspace id plus the logical path, so they stay valid.
+    fn release_resolved(&self) {
+        let resolved = self.resolved_reserved.swap(0, Ordering::Relaxed);
+        self.reserved.fetch_sub(resolved, Ordering::Relaxed);
+    }
 }
 
 impl WorkspaceIndex {
     pub fn build(files: &[(PathBuf, syn::File)]) -> Self {
-        let known = files.iter().map(|(path, _)| path.clone()).collect();
+        let known = workspace::share_known(files.iter().map(|(path, _)| path.clone()));
         let mut collector = workspace::DeclarationCollector::new(known);
         collector.collect(files);
         collector.finish()

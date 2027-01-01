@@ -11,7 +11,7 @@ use debtmap::{
         apply_context_adjustments, context_label, is_test_context,
     },
 };
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::path::PathBuf;
 
 #[test]
@@ -129,6 +129,7 @@ fn test_analysis_results_contains_file_contexts() {
     file_contexts.insert(prod_file.clone(), FileContext::Production);
 
     let results = AnalysisResults {
+        js_facts: Default::default(),
         project_path: PathBuf::from("."),
         timestamp: jiff::Timestamp::now(),
         complexity: debtmap::core::ComplexityReport {

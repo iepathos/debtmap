@@ -238,7 +238,7 @@ pub fn extract_item_as_llm_markdown(item: &UnifiedDebtItem) -> String {
 
     // Convert UnifiedDebtItem to FunctionDebtItemOutput for formatting
     // Include scoring details for completeness
-    let output_item = FunctionDebtItemOutput::from_function_item(item, true);
+    let output_item = FunctionDebtItemOutput::from_function_item_with_v4(item, true, true);
 
     let mut result = String::new();
 

@@ -20,9 +20,9 @@ use crate::tui::app::StageStatus;
 use crate::utils::{analysis_helpers, language_parser};
 use crate::{analysis_utils, core::DebtItem};
 use anyhow::{Context, Result};
+use foldhash::{HashMap, HashMapExt};
 use jiff::Timestamp;
 use rayon::prelude::*;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::time_span;
@@ -474,6 +474,16 @@ fn build_analysis_results(
         dependencies,
         duplications,
         file_contexts,
+        // `Arc::clone` copies the pointer, not the facts. File metrics keep
+        // their handle; the call-graph phase drops the extracted graph after use.
+        js_facts: file_metrics
+            .iter()
+            .filter_map(|m| {
+                m.js_facts
+                    .as_ref()
+                    .map(|facts| (m.path.clone(), std::sync::Arc::clone(facts)))
+            })
+            .collect(),
     }
 }
 

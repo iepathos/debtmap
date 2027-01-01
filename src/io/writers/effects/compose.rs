@@ -122,8 +122,8 @@ mod tests {
         Priority, TechnicalDebtReport,
     };
     use crate::effects::run_effect;
+    use foldhash::{HashMap, HashMapExt};
     use jiff::Timestamp;
-    use std::collections::HashMap;
     use std::path::PathBuf;
     use tempfile::TempDir;
 
@@ -171,6 +171,7 @@ mod tests {
         }];
 
         AnalysisResults {
+            js_facts: Default::default(),
             project_path: PathBuf::from("/test/project"),
             timestamp: Timestamp::now(),
             complexity: ComplexityReport {
