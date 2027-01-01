@@ -161,6 +161,10 @@ impl Analyzer for ContextAwareAnalyzer {
     fn language(&self) -> Language {
         self.inner.language()
     }
+
+    fn set_detect_god_object(&mut self, enable: bool) {
+        self.inner.set_detect_god_object(enable);
+    }
 }
 
 /// Convert a debt type to a debt pattern for rule matching
@@ -425,6 +429,7 @@ mod tests {
 
     fn create_test_metrics() -> FileMetrics {
         FileMetrics {
+            js_facts: None,
             path: PathBuf::from("test.rs"),
             language: Language::Rust,
             complexity: ComplexityMetrics::default(),

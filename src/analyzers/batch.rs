@@ -37,9 +37,9 @@ use crate::effects::{
 };
 use crate::env::{AnalysisEnv, RealEnv};
 use crate::errors::AnalysisError;
+use foldhash::{HashMap, HashMapExt, HashSet};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use stillwater::effect::prelude::*;
@@ -172,6 +172,7 @@ pub fn analyze_files_effect(paths: Vec<PathBuf>) -> AnalysisEffect<Vec<FileAnaly
             .unwrap_or(false);
 
         let generated_mode = go_generated_code_mode(config);
+        let nix_generated_mode = nix_generated_code_mode(config);
         let solidity_config = solidity_config_from_debtmap(config);
         let policy = crate::config::AnalysisPolicy::from_config(config);
 
@@ -180,6 +181,7 @@ pub fn analyze_files_effect(paths: Vec<PathBuf>) -> AnalysisEffect<Vec<FileAnaly
             &parallel_config,
             collect_timing,
             generated_mode,
+            nix_generated_mode,
             solidity_config,
         )
         .map(|results| filter_file_results(results, &policy))
@@ -199,21 +201,30 @@ pub fn analyze_single_file_effect(path: PathBuf) -> AnalysisEffect<FileAnalysisR
         })?;
         let config = env.config();
         let generated_mode = go_generated_code_mode(config);
+        let nix_generated_mode = nix_generated_code_mode(config);
         let solidity_config = solidity_config_from_debtmap(config);
         let policy = crate::config::AnalysisPolicy::from_config(config);
         if should_exclude_go_file(&path, &content, generated_mode)
+            || should_exclude_nix_file(&path, &content, nix_generated_mode)
             || should_exclude_solidity_file(&path, &content, &solidity_config)
         {
             return Ok(excluded_file_result(&path, &content));
         }
-        analyze_file_content_with_config(&path, &content, false, generated_mode, &solidity_config)
-            .map(|result| {
-                filter_file_result(result, &policy)
-                    .unwrap_or_else(|| excluded_file_result(&path, &content))
-            })
-            .map_err(|e| {
-                AnalysisError::analysis(format!("Analysis failed for '{}': {}", path_display, e))
-            })
+        analyze_file_content_with_config(
+            &path,
+            &content,
+            false,
+            generated_mode,
+            nix_generated_mode,
+            &solidity_config,
+        )
+        .map(|result| {
+            filter_file_result(result, &policy)
+                .unwrap_or_else(|| excluded_file_result(&path, &content))
+        })
+        .map_err(|e| {
+            AnalysisError::analysis(format!("Analysis failed for '{}': {}", path_display, e))
+        })
     })
     .boxed()
 }
@@ -253,6 +264,7 @@ fn filter_file_result(
 
 fn excluded_file_result(path: &Path, content: &str) -> FileAnalysisResult {
     let metrics = FileMetrics {
+        js_facts: None,
         path: path.to_path_buf(),
         language: Language::from_path(path),
         complexity: Default::default(),
@@ -411,6 +423,12 @@ fn validate_syntax(content: &str, language: Language, path: &Path) -> Result<(),
             })?;
             Ok(())
         }
+        Language::Nix => {
+            crate::analyzers::nix::parser::parse_source(content, path).map_err(|e| {
+                AnalysisError::parse_with_path(format!("Nix syntax error: {}", e), path)
+            })?;
+            Ok(())
+        }
         Language::Unknown => Err(AnalysisError::validation_with_path(
             "Cannot validate unknown language",
             path,
@@ -479,6 +497,7 @@ fn analyze_files_parallel(
         config,
         collect_timing,
         GeneratedCodeMode::SuppressDebt,
+        GeneratedCodeMode::SuppressDebt,
         SolidityLanguageConfig::default(),
     )
 }
@@ -488,6 +507,7 @@ fn analyze_files_parallel_with_mode(
     config: &ParallelConfig,
     collect_timing: bool,
     generated_mode: GeneratedCodeMode,
+    nix_generated_mode: GeneratedCodeMode,
     solidity_config: SolidityLanguageConfig,
 ) -> Result<Vec<FileAnalysisResult>, AnalysisError> {
     let results: Result<Vec<Option<FileAnalysisResult>>, AnalysisError> =
@@ -500,6 +520,7 @@ fn analyze_files_parallel_with_mode(
                         path,
                         collect_timing,
                         generated_mode,
+                        nix_generated_mode,
                         &solidity_config,
                     )
                 })
@@ -517,6 +538,7 @@ fn analyze_files_parallel_with_mode(
                             path,
                             collect_timing,
                             generated_mode,
+                            nix_generated_mode,
                             &solidity_config,
                         )
                     })
@@ -533,6 +555,7 @@ fn analyze_files_parallel_with_mode(
                                     path,
                                     collect_timing,
                                     generated_mode,
+                                    nix_generated_mode,
                                     &solidity_config,
                                 )
                             })
@@ -570,6 +593,7 @@ fn analyze_file_from_path_with_mode(
         path,
         collect_timing,
         generated_mode,
+        GeneratedCodeMode::SuppressDebt,
         &SolidityLanguageConfig::default(),
     )
 }
@@ -578,12 +602,14 @@ fn analyze_file_from_path_with_config(
     path: &Path,
     collect_timing: bool,
     generated_mode: GeneratedCodeMode,
+    nix_generated_mode: GeneratedCodeMode,
     solidity_config: &SolidityLanguageConfig,
 ) -> Result<Option<FileAnalysisResult>, AnalysisError> {
     let content = std::fs::read_to_string(path)
         .map_err(|e| AnalysisError::io_with_path(format!("Failed to read file: {}", e), path))?;
 
     if should_exclude_go_file(path, &content, generated_mode)
+        || should_exclude_nix_file(path, &content, nix_generated_mode)
         || should_exclude_solidity_file(path, &content, solidity_config)
     {
         return Ok(None);
@@ -594,6 +620,7 @@ fn analyze_file_from_path_with_config(
         &content,
         collect_timing,
         generated_mode,
+        nix_generated_mode,
         solidity_config,
     )
     .map(Some)
@@ -624,6 +651,7 @@ fn analyze_file_content_with_mode(
         content,
         collect_timing,
         generated_mode,
+        GeneratedCodeMode::SuppressDebt,
         &SolidityLanguageConfig::default(),
     )
 }
@@ -633,6 +661,7 @@ fn analyze_file_content_with_config(
     content: &str,
     collect_timing: bool,
     generated_mode: GeneratedCodeMode,
+    nix_generated_mode: GeneratedCodeMode,
     solidity_config: &SolidityLanguageConfig,
 ) -> Result<FileAnalysisResult, AnalysisError> {
     let start = if collect_timing {
@@ -642,7 +671,15 @@ fn analyze_file_content_with_config(
     };
 
     let language = Language::from_path(path);
-    let analyzer = get_analyzer_for_mode(language, generated_mode, solidity_config);
+    let mut analyzer = get_analyzer_for_mode(
+        language,
+        generated_mode,
+        nix_generated_mode,
+        solidity_config,
+    );
+    if std::env::var("DEBTMAP_NO_GOD_OBJECT").is_ok() {
+        analyzer.set_detect_god_object(false);
+    }
 
     let ast = analyzer
         .parse(content, path.to_path_buf())
@@ -670,11 +707,15 @@ fn analyze_file_content_with_config(
 fn get_analyzer_for_mode(
     language: Language,
     generated_mode: GeneratedCodeMode,
+    nix_generated_mode: GeneratedCodeMode,
     solidity_config: &SolidityLanguageConfig,
 ) -> Box<dyn crate::analyzers::Analyzer> {
     match language {
         Language::Go => Box::new(
             crate::analyzers::go::GoAnalyzer::new().with_generated_code_mode(generated_mode),
+        ),
+        Language::Nix => Box::new(
+            crate::analyzers::nix::NixAnalyzer::new().with_generated_code_mode(nix_generated_mode),
         ),
         Language::Solidity => Box::new(
             crate::analyzers::solidity::SolidityAnalyzer::new()
@@ -688,6 +729,12 @@ fn should_exclude_go_file(path: &Path, content: &str, generated_mode: GeneratedC
     generated_mode == GeneratedCodeMode::Exclude
         && Language::from_path(path) == Language::Go
         && crate::analyzers::go::generated::is_generated_go(path, content)
+}
+
+fn should_exclude_nix_file(path: &Path, content: &str, generated_mode: GeneratedCodeMode) -> bool {
+    generated_mode == GeneratedCodeMode::Exclude
+        && Language::from_path(path) == Language::Nix
+        && crate::analyzers::nix::generated::is_generated_nix(path, content)
 }
 
 fn should_exclude_solidity_file(
@@ -707,6 +754,15 @@ fn go_generated_code_mode(config: &crate::config::DebtmapConfig) -> GeneratedCod
         .and_then(|languages| languages.go.as_ref())
         .map(|go| go.generated_code)
         .unwrap_or_default()
+}
+
+fn nix_generated_code_mode(config: &crate::config::DebtmapConfig) -> GeneratedCodeMode {
+    config
+        .languages
+        .as_ref()
+        .and_then(|languages| languages.nix.as_ref())
+        .map(|nix| nix.generated_code)
+        .unwrap_or(GeneratedCodeMode::SuppressDebt)
 }
 
 fn solidity_config_from_debtmap(config: &crate::config::DebtmapConfig) -> SolidityLanguageConfig {
@@ -1128,6 +1184,7 @@ mod tests {
     fn test_file_analysis_result_new() {
         let path = PathBuf::from("test.rs");
         let metrics = FileMetrics {
+            js_facts: None,
             path: path.clone(),
             language: Language::Rust,
             complexity: Default::default(),
@@ -1150,6 +1207,7 @@ mod tests {
     fn test_file_analysis_result_with_timing() {
         let path = PathBuf::from("test.rs");
         let metrics = FileMetrics {
+            js_facts: None,
             path: path.clone(),
             language: Language::Rust,
             complexity: Default::default(),

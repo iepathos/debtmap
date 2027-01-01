@@ -84,7 +84,9 @@ pub fn collect_file_metrics_with_errors(files: &[PathBuf]) -> AnalysisResults<Fi
 
             // Update TUI progress (throttled to reduce lock contention)
             // Update on interval, first file, and last file
-            if (current % tui_update_interval == 0 || current == 1 || current == total_files)
+            if (current.is_multiple_of(tui_update_interval)
+                || current == 1
+                || current == total_files)
                 && let Some(manager) = crate::progress::ProgressManager::global()
             {
                 manager.tui_update_subtask(
@@ -128,7 +130,7 @@ pub fn extract_all_debt_items(file_metrics: &[FileMetrics]) -> Vec<DebtItem> {
 /// Extract file contexts from file metrics for test file detection (spec 166)
 pub fn extract_file_contexts(
     file_metrics: &[FileMetrics],
-) -> std::collections::HashMap<PathBuf, crate::analysis::FileContext> {
+) -> foldhash::HashMap<PathBuf, crate::analysis::FileContext> {
     use crate::analysis::FileContextDetector;
 
     file_metrics
@@ -195,7 +197,7 @@ pub fn apply_debt_suppressions(
 
 pub fn apply_debt_suppressions_with_contexts(
     items: Vec<DebtItem>,
-    contexts: &std::collections::HashMap<PathBuf, crate::debt::suppression::SuppressionContext>,
+    contexts: &foldhash::HashMap<PathBuf, crate::debt::suppression::SuppressionContext>,
 ) -> crate::debt::suppression_audit::SuppressionOutcome<DebtItem> {
     let (emitted, applied) = items.into_iter().fold(
         (Vec::new(), Vec::new()),
@@ -225,7 +227,7 @@ pub fn apply_debt_suppressions_with_contexts(
 
 fn suppression_contexts_for_items(
     items: &[DebtItem],
-) -> std::collections::HashMap<PathBuf, crate::debt::suppression::SuppressionContext> {
+) -> foldhash::HashMap<PathBuf, crate::debt::suppression::SuppressionContext> {
     let mut files = items
         .iter()
         .map(|item| item.file.clone())
@@ -373,7 +375,10 @@ fn analyze_single_file_direct(
             let context_aware = std::env::var("DEBTMAP_CONTEXT_AWARE")
                 .map(|v| v == "true")
                 .unwrap_or(false);
-            let analyzer = analyzers::get_analyzer_with_context(language, context_aware);
+            let mut analyzer = analyzers::get_analyzer_with_context(language, context_aware);
+            if std::env::var("DEBTMAP_NO_GOD_OBJECT").is_ok() {
+                analyzer.set_detect_god_object(false);
+            }
             analyzers::analyze_file(content, file_path.to_path_buf(), analyzer.as_ref())
                 .map(|metrics| policy.apply_file_metrics_with_generated(metrics, generated))
         })?
@@ -531,6 +536,7 @@ mod tests {
     fn test_extract_all_functions_multiple_files() {
         let file_metrics = vec![
             FileMetrics {
+                js_facts: None,
                 path: PathBuf::from("file1.rs"),
                 language: Language::Rust,
                 complexity: ComplexityMetrics {
@@ -576,6 +582,7 @@ mod tests {
                 classes: None,
             },
             FileMetrics {
+                js_facts: None,
                 path: PathBuf::from("file2.rs"),
                 language: Language::Rust,
                 complexity: ComplexityMetrics {
@@ -673,6 +680,7 @@ mod tests {
     #[test]
     fn test_create_dependency_report_with_dependencies() {
         let file_metrics = vec![FileMetrics {
+            js_facts: None,
             path: PathBuf::from("src/main.rs"),
             language: Language::Rust,
             complexity: ComplexityMetrics::default(),

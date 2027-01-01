@@ -9,8 +9,8 @@ use debtmap::debt::{
     patterns::{find_code_smells_with_suppression, find_todos_and_fixmes_with_suppression},
     suppression::parse_suppression_comments,
 };
+use foldhash::{HashMap, HashMapExt};
 use jiff::Timestamp;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -55,7 +55,7 @@ pub fn analyze_file_directly(file_path: &Path) -> Result<AnalysisResults> {
 
     // Combine all debt items and add IDs
     let mut all_debt_items = Vec::new();
-    for (i, mut item) in todos.into_iter().chain(smells.into_iter()).enumerate() {
+    for (i, mut item) in todos.into_iter().chain(smells).enumerate() {
         item.id = format!("debt_{}", i);
         all_debt_items.push(item);
     }
@@ -89,6 +89,7 @@ pub fn analyze_file_directly(file_path: &Path) -> Result<AnalysisResults> {
 
     // Create AnalysisResults
     Ok(AnalysisResults {
+        js_facts: Default::default(),
         project_path: file_path.parent().unwrap_or(Path::new(".")).to_path_buf(),
         timestamp: Timestamp::now(),
         complexity: complexity_report,

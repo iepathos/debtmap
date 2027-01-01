@@ -116,8 +116,8 @@ pub trait AnalyzerHelpers {
         for i in 0..=len1 {
             matrix[i][0] = i;
         }
-        for j in 0..=len2 {
-            matrix[0][j] = j;
+        for (j, cell) in matrix[0].iter_mut().enumerate() {
+            *cell = j;
         }
 
         for (i, c1) in s1.chars().enumerate() {
@@ -137,7 +137,7 @@ pub trait AnalyzerHelpers {
             return 0.0;
         }
 
-        let unique_patterns: std::collections::HashSet<_> = patterns.iter().collect();
+        let unique_patterns: foldhash::HashSet<_> = patterns.iter().collect();
         unique_patterns.len() as f64 / patterns.len() as f64
     }
 }
