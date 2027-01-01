@@ -14,7 +14,7 @@ mod header;
 use crate::io::writers::llm_markdown::format;
 use crate::output::unified::{
     AnalysisReceipt, DebtSummary, FunctionDebtItemOutput, OutputMetadata, Priority,
-    UnifiedDebtItemOutput, UnifiedOutput, convert_to_unified_format, summarize_function_items,
+    UnifiedDebtItemOutput, UnifiedOutput, summarize_function_items,
 };
 use crate::priority::UnifiedAnalysis;
 use crate::tui::results::detail_pages::overview::format_debt_type_name;
@@ -143,7 +143,12 @@ pub fn output_llm_markdown_with_format_and_receipt(
     include_scoring_details: bool,
     receipt: Option<&AnalysisReceipt>,
 ) -> Result<()> {
-    let unified_output = convert_to_unified_format(analysis, include_scoring_details);
+    // v3 JSON omits CRAP and LLM editability. Markdown is a full report, so
+    // include those v4 fields whenever the estimate is enabled.
+    let unified_output =
+        crate::output::unified::convert_analysis(analysis, include_scoring_details, true);
+
+    // Apply filtering and grouping
     let report = apply_filters_and_group(unified_output, top, tail);
 
     if let Some(path) = output_file {
@@ -405,6 +410,12 @@ fn write_location_group<W: Write>(
         writeln!(writer)?;
     }
 
+    // LLM editability (optional; present when the estimate is enabled)
+    if let Some(llm) = format::llm_editability(rep.llm_editability.as_ref()) {
+        write!(writer, "{}", llm)?;
+        writeln!(writer)?;
+    }
+
     writeln!(writer, "---")?;
     writeln!(writer)?;
     Ok(())
@@ -431,7 +442,8 @@ mod tests {
 
     use super::*;
     use crate::output::unified::{
-        Dependencies, FunctionImpactOutput, FunctionMetricsOutput, UnifiedLocation, summarize_items,
+        Dependencies, FunctionImpactOutput, FunctionMetricsOutput, UnifiedLocation,
+        convert_to_unified_format, summarize_items,
     };
     use crate::priority::call_graph::CallGraph;
     use crate::priority::{DebtType, FunctionRole};
@@ -481,6 +493,7 @@ mod tests {
             context: None,
             git_history: None,
             contextual_risk: None,
+            llm_editability: None,
         }
     }
 

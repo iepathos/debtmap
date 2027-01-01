@@ -209,6 +209,7 @@ pub fn is_entry_name(name: &str, language: Language) -> bool {
     match language {
         Language::Python => matches!(unqualified, "__main__" | "main"),
         Language::Solidity => matches!(unqualified, "constructor" | "fallback" | "receive"),
+        Language::Nix => matches!(unqualified, "outputs" | "default" | "flake"),
         Language::Rust
         | Language::JavaScript
         | Language::TypeScript
@@ -246,8 +247,20 @@ fn test_file_name(file: &str, language: Language) -> bool {
             .any(|marker| file.contains(marker)),
         Language::Go => file.ends_with("_test.go"),
         Language::Solidity => file.ends_with(".t.sol") || file.ends_with(".test.sol"),
+        Language::Nix => is_nix_test_file(file),
         Language::Unknown => false,
     }
+}
+
+fn is_nix_test_file(file: &str) -> bool {
+    let Some(stem) = file.strip_suffix(".nix") else {
+        return false;
+    };
+    stem == "test"
+        || stem.starts_with("test-")
+        || stem.starts_with("test_")
+        || stem.ends_with("-test")
+        || stem.ends_with("_test")
 }
 
 fn is_public_visibility(visibility: Option<&str>) -> bool {
@@ -309,7 +322,14 @@ mod tests {
 
     #[test]
     fn path_policy_avoids_test_substring_false_positives() {
-        for path in ["src/contest.py", "latest/worker.ts", "src/testimonial.rs"] {
+        for path in [
+            "src/contest.py",
+            "latest/worker.ts",
+            "src/testimonial.rs",
+            "pkgs/testers.nix",
+            "pkgs/testing.nix",
+            "lib/testimonial.nix",
+        ] {
             assert!(!is_test_path(
                 Path::new(path),
                 Language::from_path(Path::new(path))
@@ -321,6 +341,14 @@ mod tests {
             "src/worker.spec.ts",
             "pkg/worker_test.go",
             "test/Worker.t.sol",
+            "nixos/tests/foo.nix",
+            "test/foo.nix",
+            "src/__tests__/foo.nix",
+            "foo-test.nix",
+            "foo_test.nix",
+            "test-foo.nix",
+            "test_foo.nix",
+            "test.nix",
         ] {
             assert!(is_test_path(
                 Path::new(path),

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **CRAP metric** - Change Risk Anti-Patterns score on function items (JSON v4, LLM markdown, CLI coverage sections); configure coverage basis via `[crap] coverage_source` (`direct` or `transitive`).
+- **Nix Analysis** - Parse `.nix` files and report function complexity, imports, and flake inputs
+  - Treats `tests/`, `test/`, and `__tests__/` paths, plus `test.nix`, `test-*`, `*-test`, and `_test` names, as tests
+  - Suppresses debt in generated Nix (`Cargo.nix`, `node-packages.nix`, `node-env.nix`, and generator headers) unless `languages.nix.generated_code` is `analyze`
+
+### Changed
+
+- **YAML uses serde-saphyr** - Diagnostic YAML is serialized with serde-saphyr instead of unmaintained `serde_yaml` / `unsafe-libyaml` (RUSTSEC-2024-0449). No `serde_yaml` or `serde_yml` dependency remains.
+  - User configuration is still TOML only (`.debtmap.toml`). Debtmap does not load user configuration from YAML.
+  - YAML that debtmap parses must be a single document. Duplicate mapping keys are rejected, matching serde_yaml's default, rather than keeping the first or last value. A multi-document stream is an error instead of silently reading the first document.
+  - Untyped YAML deserializes as `serde_json::Value`. serde-saphyr 1.3 has no `Value` enum, so the public API does not expose `serde_yaml::Value` or a `serde_yaml` error type. YAML sequences are JSON arrays (`as_array`).
+
 ## [0.25.0] - 2026-12-31
 
 ### Breaking changes
