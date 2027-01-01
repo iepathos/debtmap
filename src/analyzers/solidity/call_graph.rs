@@ -2,8 +2,11 @@
 
 use crate::analyzers::solidity::calls::{SolidityCallKind, SolidityCallShape, extract_calls};
 use crate::analyzers::solidity::parser::{node_text, parse_source};
+use crate::analyzers::syntax_tree::walk_children;
 use crate::core::Language;
-use std::collections::HashMap;
+use crate::core::ast::SolidityAst;
+use foldhash::{HashMap, HashMapExt};
+use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 use tree_sitter::Node;
 
@@ -14,17 +17,71 @@ pub struct SolidityBatchSnapshot {
     pub functions: Vec<String>,
 }
 
+/// Syntax trees parsed from an already-read snapshot batch.
+///
+/// [`parse_snapshots`] is the only constructor, so the trees belong to the
+/// borrowed snapshots.
+pub struct ParsedSnapshots<'a> {
+    snapshots: &'a [SolidityBatchSnapshot],
+    asts: Vec<SolidityAst>,
+}
+
+impl ParsedSnapshots<'_> {
+    /// Trees for snapshots whose source was present and parsed.
+    pub fn asts(&self) -> &[SolidityAst] {
+        &self.asts
+    }
+}
+
 pub fn compute_call_edges(
     snapshots: &[SolidityBatchSnapshot],
 ) -> HashMap<(PathBuf, String), Vec<String>> {
-    let index = SolidityCallIndex::from_snapshots(snapshots);
-    let mut edges = HashMap::new();
+    let parsed = {
+        let sources = read_snapshot_sources(snapshots);
+        parse_snapshots(snapshots, &sources)
+    };
+    compute_call_edges_with(&parsed)
+}
 
-    for snapshot in snapshots
-        .iter()
+/// Parses Solidity snapshots from sources that have already been read.
+///
+/// Snapshots with no loaded source, or whose source fails to parse, are skipped.
+pub fn parse_snapshots<'a>(
+    snapshots: &'a [SolidityBatchSnapshot],
+    sources: &HashMap<PathBuf, String>,
+) -> ParsedSnapshots<'a> {
+    let asts = snapshots
+        .par_iter()
         .filter(|snapshot| snapshot.language == Language::Solidity)
-    {
-        for function in &snapshot.functions {
+        .filter_map(|snapshot| parse_loaded_source(snapshot, sources))
+        .collect();
+    ParsedSnapshots { snapshots, asts }
+}
+
+/// Resolves call edges for the snapshots carried by `parsed`.
+pub(crate) fn compute_call_edges_with(
+    parsed: &ParsedSnapshots<'_>,
+) -> HashMap<(PathBuf, String), Vec<String>> {
+    debug_assert!(
+        parsed.asts.iter().all(|ast| {
+            parsed.snapshots.iter().any(|snapshot| {
+                snapshot.language == Language::Solidity && snapshot.path == ast.path
+            })
+        }),
+        "ASTs must come from parse_snapshots on the same snapshots"
+    );
+    let index = SolidityCallIndex::from_asts(parsed.snapshots, &parsed.asts);
+    parsed
+        .snapshots
+        .par_iter()
+        .filter(|snapshot| snapshot.language == Language::Solidity)
+        .flat_map_iter(|snapshot| {
+            snapshot
+                .functions
+                .iter()
+                .map(move |function| (snapshot, function))
+        })
+        .filter_map(|(snapshot, function)| {
             let (caller_contract, _) = split_qualified_name(function);
             let downstream: Vec<_> = index
                 .calls_for_function(&snapshot.path, function)
@@ -33,20 +90,51 @@ pub fn compute_call_edges(
                     index.resolve_call(call, &caller_contract, &snapshot.path, function)
                 })
                 .collect();
+            (!downstream.is_empty())
+                .then(|| ((snapshot.path.clone(), function.clone()), downstream))
+        })
+        .collect()
+}
 
-            if !downstream.is_empty() {
-                edges.insert((snapshot.path.clone(), function.clone()), downstream);
+fn read_snapshot_sources(snapshots: &[SolidityBatchSnapshot]) -> HashMap<PathBuf, String> {
+    snapshots
+        .par_iter()
+        .filter(|snapshot| snapshot.language == Language::Solidity)
+        .filter_map(|snapshot| match std::fs::read_to_string(&snapshot.path) {
+            Ok(content) => Some((snapshot.path.clone(), content)),
+            Err(error) => {
+                log::debug!("Failed to read {:?}: {error}", snapshot.path);
+                None
             }
+        })
+        .collect()
+}
+
+fn parse_loaded_source(
+    snapshot: &SolidityBatchSnapshot,
+    sources: &HashMap<PathBuf, String>,
+) -> Option<SolidityAst> {
+    let Some(content) = sources.get(&snapshot.path) else {
+        log::debug!(
+            "Skipping Solidity snapshot {:?}; source was not loaded",
+            snapshot.path
+        );
+        return None;
+    };
+    match parse_source(content, &snapshot.path) {
+        Ok(ast) => Some(ast),
+        Err(error) => {
+            log::debug!("Failed to parse {:?}: {error}", snapshot.path);
+            None
         }
     }
-
-    edges
 }
 
 #[derive(Debug, Default)]
 struct SolidityCallIndex {
     contracts: HashMap<String, ContractRecord>,
     functions_by_contract_method: HashMap<(String, String), Vec<String>>,
+    functions_by_method: HashMap<String, Vec<String>>,
     import_symbols: HashMap<PathBuf, HashMap<String, String>>,
     function_calls: HashMap<(PathBuf, String), Vec<SolidityCallShape>>,
 }
@@ -59,24 +147,23 @@ struct ContractRecord {
 }
 
 impl SolidityCallIndex {
-    fn from_snapshots(snapshots: &[SolidityBatchSnapshot]) -> Self {
+    fn from_asts(snapshots: &[SolidityBatchSnapshot], asts: &[SolidityAst]) -> Self {
         let mut index = Self::default();
         index.seed_functions(snapshots);
-
-        for snapshot in snapshots
-            .iter()
-            .filter(|snapshot| snapshot.language == Language::Solidity)
-        {
-            let Ok(content) = std::fs::read_to_string(&snapshot.path) else {
-                continue;
-            };
-            let Ok(ast) = parse_source(&content, &snapshot.path) else {
-                continue;
-            };
-            index.ingest_ast(&ast);
+        for ast in asts {
+            index.ingest_ast(ast);
         }
-
+        index.index_methods();
         index
+    }
+
+    fn index_methods(&mut self) {
+        for ((_, method), qualified) in &self.functions_by_contract_method {
+            self.functions_by_method
+                .entry(method.clone())
+                .or_default()
+                .extend(qualified.iter().cloned());
+        }
     }
 
     fn seed_functions(&mut self, snapshots: &[SolidityBatchSnapshot]) {
@@ -207,13 +294,9 @@ impl SolidityCallIndex {
     }
 
     fn unambiguous_bare(&self, method: &str) -> Option<String> {
-        let matches = self
-            .functions_by_contract_method
-            .iter()
-            .filter(|((_, name), _)| name == method)
-            .flat_map(|(_, qualified)| qualified.clone())
-            .collect::<Vec<_>>();
-        unique_match(&matches)
+        self.functions_by_method
+            .get(method)
+            .and_then(|matches| unique_match(matches))
     }
 }
 
@@ -456,13 +539,6 @@ fn contract_name_from_node(node: Node, ast: &crate::core::ast::SolidityAst) -> O
         current = parent.parent();
     }
     None
-}
-
-fn walk_children(node: Node, mut visit: impl FnMut(Node)) {
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        visit(child);
-    }
 }
 
 #[cfg(test)]
