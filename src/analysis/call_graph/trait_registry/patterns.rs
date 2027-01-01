@@ -7,6 +7,8 @@
 use super::types::TraitImplementation;
 use crate::collections::{HashMap, Vector};
 use crate::priority::call_graph::FunctionId;
+#[cfg(test)]
+use foldhash::HashMapExt;
 
 /// Result of pattern detection - functions to mark as entry points
 #[derive(Debug, Clone, Default)]
@@ -225,7 +227,7 @@ mod tests {
 
     #[test]
     fn test_detect_constructor_patterns() {
-        let functions = vec![
+        let functions = [
             make_function_id("MyType::new", 10),
             make_function_id("Config::builder", 20),
             make_function_id("Settings::with_defaults", 30),

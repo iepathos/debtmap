@@ -1,19 +1,23 @@
 use super::{AnalysisTarget, Context, ContextDetails, ContextProvider};
+use crate::collections::DashMap;
 use crate::core::FunctionMetrics;
 use anyhow::Result;
-use dashmap::DashMap;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
+pub mod activity;
 mod batched;
 pub mod batched_function;
 mod blame_cache;
+mod content_reverts;
+pub use content_reverts::ContentRevertOptions;
 mod function_level;
 pub mod git2_provider;
 mod stability;
+pub mod topics;
 
 #[cfg(test)]
 mod test_helpers;
@@ -80,7 +84,7 @@ impl GitHistoryProvider {
 
         Ok(Self {
             repo_root: canonical_repo_root,
-            cache: Arc::new(DashMap::new()),
+            cache: Arc::new(DashMap::default()),
             batched_history,
             batched_functions: None,
             blame_cache,
@@ -417,6 +421,7 @@ impl GitHistoryProvider {
                 author_count: history.authors.len(),
                 total_commits: history.total_commits_including_introduction() as u32,
                 bug_fix_count: history.bug_fix_count as u32,
+                activity: history.activity.clone(),
             },
         }
     }
@@ -436,6 +441,8 @@ impl GitHistoryProvider {
             return Ok(None);
         };
 
+        // Includes the introduction commit. Repo-wide fix dates are not
+        // available here, so a fix burst is only reported for preloaded history.
         function_level::get_function_history_git2(
             repo,
             relative_path,
@@ -472,6 +479,7 @@ impl GitHistoryProvider {
                 author_count: history.author_count,
                 total_commits: history.total_commits as u32,
                 bug_fix_count: history.bug_fix_count as u32,
+                activity: Default::default(),
             },
         })
     }

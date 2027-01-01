@@ -5,7 +5,8 @@
 
 use crate::organization::god_object::types::{ModuleSplit, StageType};
 use crate::organization::type_based_clustering::{MethodSignature, TypeInfo};
-use std::collections::{HashMap, HashSet, VecDeque};
+use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
+use std::collections::VecDeque;
 
 /// Analyzes data flow patterns in god objects to detect pipeline structures
 pub struct DataFlowAnalyzer;
@@ -351,12 +352,7 @@ impl DataFlowAnalyzer {
         // If node is root of SCC, pop the SCC
         if lowlinks[node] == indices[node] {
             let mut component = Vec::new();
-            loop {
-                // Safe: Tarjan's algorithm guarantees stack is not empty here
-                // because we pushed node at the start of this function
-                let Some(w) = stack.pop() else {
-                    break; // Defensive: shouldn't happen but avoid panic
-                };
+            while let Some(w) = stack.pop() {
                 on_stack.remove(&w);
                 component.push(w.clone());
                 if w == node {

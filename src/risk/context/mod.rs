@@ -1,10 +1,11 @@
+use foldhash::HashMapExt;
 pub mod critical_path;
 pub mod dependency;
 pub mod git_history;
 
+use crate::collections::DashMap;
 use crate::collections::HashMap;
 use anyhow::Result;
-use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -67,6 +68,9 @@ pub enum ContextDetails {
         total_commits: u32,
         /// Number of commits that were bug fixes
         bug_fix_count: u32,
+        /// Per-commit facts; empty for file-level history.
+        #[serde(default)]
+        activity: git_history::activity::CommitActivity,
     },
     Business {
         priority: Priority,
@@ -116,7 +120,7 @@ impl ContextAggregator {
     pub fn new() -> Self {
         Self {
             providers: Vec::new(),
-            cache: Arc::new(DashMap::new()),
+            cache: Arc::new(DashMap::default()),
         }
     }
 

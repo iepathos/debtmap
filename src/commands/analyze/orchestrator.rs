@@ -23,6 +23,8 @@ pub use project_analysis::analyze_project;
 
 /// Main entry point - orchestrates analysis (thin wrapper).
 pub fn handle_analyze(config: AnalyzeConfig) -> Result<()> {
+    // Before any LLM evaluation, so the churn window matches the receipt.
+    crate::llm::set_analysis_reference_time(config.reference_time);
     setup_analysis_environment(&config);
     let (results, unified, file_outcomes) = run_analysis_phases(&config)?;
     process_and_output_results(unified, &config, &results, &file_outcomes)
@@ -62,7 +64,7 @@ fn build_unified_analysis_options(
     config: &AnalyzeConfig,
     results: &AnalysisResults,
     extracted_data: Option<
-        std::collections::HashMap<std::path::PathBuf, crate::extraction::ExtractedFileData>,
+        foldhash::HashMap<std::path::PathBuf, crate::extraction::ExtractedFileData>,
     >,
 ) -> Result<crate::priority::UnifiedAnalysis> {
     // Spec 214: Reuse pre-extracted data from metrics phase (no re-extraction needed)
@@ -75,7 +77,7 @@ fn create_analysis_options_with_extracted<'a>(
     config: &'a AnalyzeConfig,
     results: &'a AnalysisResults,
     extracted_data: Option<
-        std::collections::HashMap<std::path::PathBuf, crate::extraction::ExtractedFileData>,
+        foldhash::HashMap<std::path::PathBuf, crate::extraction::ExtractedFileData>,
     >,
 ) -> unified_analysis::UnifiedAnalysisOptions<'a> {
     // Extract Rust files from already-discovered file contexts (avoids re-walking filesystem)
