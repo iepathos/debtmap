@@ -9,10 +9,8 @@ use debtmap::{
     extraction::{UnifiedFileExtractor, adapters},
     priority::call_graph::CallGraph,
 };
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-};
+use foldhash::HashMap;
+use std::path::{Path, PathBuf};
 
 pub fn graphs(root: &Path, files: &[(PathBuf, String)]) -> Vec<(&'static str, CallGraph)> {
     let parsed: Vec<_> = files
@@ -73,7 +71,7 @@ pub fn graphs(root: &Path, files: &[(PathBuf, String)]) -> Vec<(&'static str, Ca
         ),
         (
             "cached-builder",
-            build_call_graph_from_extracted(CallGraph::new(), &extracted).0,
+            build_call_graph_from_extracted(CallGraph::new(), &extracted, true, 0).0,
         ),
         ("sequential", sequential),
         ("parallel-reversed", parallel),

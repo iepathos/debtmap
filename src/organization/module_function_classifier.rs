@@ -9,7 +9,7 @@ use crate::analysis::multi_signal_aggregation::{
 };
 use crate::organization::god_object::ModuleFunctionInfo;
 use crate::organization::{ModuleSplit, Priority};
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 
 /// Classified function with multi-signal evidence
 #[derive(Debug, Clone)]
@@ -237,7 +237,7 @@ impl ModuleFunctionClassifier {
 
     /// Aggregate evidence from multiple classified functions
     fn aggregate_evidence(functions: &[ClassifiedFunction]) -> String {
-        use std::collections::HashMap;
+        use foldhash::HashMap;
 
         let mut signal_counts: HashMap<String, usize> = HashMap::new();
         let mut total_confidence = 0.0;
@@ -255,7 +255,7 @@ impl ModuleFunctionClassifier {
 
         // Find most common signals
         let mut signal_list: Vec<_> = signal_counts.into_iter().collect();
-        signal_list.sort_by(|a, b| b.1.cmp(&a.1));
+        signal_list.sort_by_key(|a| std::cmp::Reverse(a.1));
 
         let top_signals: Vec<String> = signal_list
             .iter()

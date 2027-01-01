@@ -257,8 +257,8 @@ mod tests {
     use crate::effects::run_effect;
     use crate::env::AnalysisEnv;
     use crate::testkit::DebtmapTestEnv;
+    use foldhash::{HashMap, HashMapExt};
     use jiff::Timestamp;
-    use std::collections::HashMap;
     use std::path::Path;
     use tempfile::TempDir;
 
@@ -306,6 +306,7 @@ mod tests {
         }];
 
         AnalysisResults {
+            js_facts: Default::default(),
             project_path: PathBuf::from("/test/project"),
             timestamp: Timestamp::now(),
             complexity: ComplexityReport {

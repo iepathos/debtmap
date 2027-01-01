@@ -52,8 +52,10 @@ use crate::risk::function_name_matching::{
     MatchConfidence, MatchableFunction, find_matching_function,
 };
 use crate::risk::path_normalization::{MatchStrategy, find_matching_path};
+use foldhash::HashMap;
+#[cfg(test)]
+use foldhash::HashMapExt;
 use rayon::prelude::*;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 type FunctionCoverageMatch = (f64, MatchConfidence);

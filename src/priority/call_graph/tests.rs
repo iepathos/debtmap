@@ -302,6 +302,29 @@ fn verify_no_callers(graph: &CallGraph, func: &FunctionId) {
 }
 
 #[test]
+fn transitive_walk_excludes_a_fuzzy_query_from_its_own_results() {
+    let mut graph = CallGraph::new();
+    let file = PathBuf::from("src/lib.rs");
+    let parent = FunctionId::new(file.clone(), "parent".to_string(), 10).with_column(Some(4));
+    let child = FunctionId::new(file.clone(), "child".to_string(), 20).with_column(Some(4));
+    graph.add_function(parent.clone(), false, false, 1, 5);
+    graph.add_function(child.clone(), false, false, 1, 5);
+    add_call_edge(&mut graph, &parent, &child);
+
+    // Same file and name, no column: find_function resolves this to `parent`.
+    let fuzzy = FunctionId::new(file, "parent".to_string(), 99);
+    assert_ne!(graph.find_function(&fuzzy).unwrap(), fuzzy);
+
+    let callees = graph.get_transitive_callees(&fuzzy, 2);
+    assert!(callees.contains(&child));
+    assert!(!callees.contains(&parent));
+    assert!(!callees.contains(&fuzzy));
+
+    let callers = graph.get_transitive_callers(&fuzzy, 2);
+    assert!(callers.is_empty());
+}
+
+#[test]
 fn test_get_transitive_callers_complex_graph() {
     let mut graph = CallGraph::new();
     let nodes = create_complex_graph_nodes();

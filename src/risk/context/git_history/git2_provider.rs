@@ -19,11 +19,12 @@
 //! - Thread-safe design (creates new Repository per operation for rayon compatibility)
 
 use anyhow::{Context as _, Result};
+use foldhash::{HashMap, HashMapExt, HashSet};
 use git2::{BlameOptions, DiffOptions, Oid, Repository, Sort};
 use jiff::Timestamp;
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Statistics for a single commit
 #[derive(Debug, Clone)]
@@ -281,6 +282,15 @@ impl Git2Repository {
         Ok(None)
     }
 
+    /// Full message of `oid`, or an empty string when the commit has none.
+    pub fn commit_message(&self, oid: git2::Oid) -> Result<String> {
+        let repo = self.open_repo()?;
+        let commit = repo
+            .find_commit(oid)
+            .with_context(|| format!("commit {oid} not found"))?;
+        Ok(commit.message().unwrap_or("").to_string())
+    }
+
     /// Find commits that modified a pattern after a given commit
     ///
     /// Equivalent to `git log <after_commit>..HEAD -G "pattern"`
@@ -492,6 +502,7 @@ pub fn commit_pickaxe_changes_pattern(
 pub struct FileFunctionRecord {
     pub introduction_oid: Option<git2::Oid>,
     pub introduction_date: Option<Timestamp>,
+    pub introduction_message: Option<String>,
     pub modifications: Vec<CommitStats>,
 }
 
@@ -521,6 +532,16 @@ pub struct FileCommitScan {
 pub struct RepoHistoryScan {
     pub functions: HashMap<(PathBuf, String), FileFunctionRecord>,
     pub file_scans: Vec<FileCommitScan>,
+    /// Dates of conventional `fix(scope):` commits across the repo, oldest first.
+    /// Shared with each function history so the dates are not copied per function.
+    pub scope_fixes: HashMap<String, Arc<Vec<Timestamp>>>,
+    /// Dates of scope-less conventional `fix:` commits per touched file, oldest first.
+    /// Shared across functions in that file.
+    pub file_fixes: HashMap<PathBuf, Arc<Vec<Timestamp>>>,
+    /// Reverting commit → reverted commit, for commits that restore an earlier
+    /// commit's changes to candidate files. Empty unless content-revert
+    /// detection was requested.
+    pub content_reverts: HashMap<String, String>,
 }
 
 /// Compute per-function histories for many files via one repository-wide commit walk.
@@ -534,10 +555,12 @@ pub struct RepoHistoryScan {
 ///
 /// `progress_cb` receives `(processed_commits, total_commits)` at most once
 /// per ~50 commits processed. It is called from worker threads; keep it cheap.
+/// `content_reverts` of `None` skips that walk, so no extra diffs are made.
 pub fn compute_repo_function_histories(
     repo_path: &Path,
     file_targets: &HashMap<PathBuf, Vec<String>>,
     progress_cb: Option<super::batched_function::ProgressCallback<'_>>,
+    content_reverts: Option<super::content_reverts::ContentRevertOptions>,
 ) -> Result<RepoHistoryScan> {
     use super::batched_function::GitPreloadPhase;
 
@@ -545,6 +568,9 @@ pub fn compute_repo_function_histories(
         return Ok(RepoHistoryScan {
             functions: HashMap::new(),
             file_scans: Vec::new(),
+            scope_fixes: HashMap::new(),
+            file_fixes: HashMap::new(),
+            content_reverts: HashMap::new(),
         });
     }
 
@@ -570,7 +596,7 @@ pub fn compute_repo_function_histories(
             )?;
             let done = processed.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             if let Some(cb) = progress_cb
-                && (done % 50 == 0 || done == total)
+                && (done.is_multiple_of(50) || done == total)
             {
                 cb(GitPreloadPhase::Commits, done, total);
             }
@@ -593,7 +619,45 @@ pub fn compute_repo_function_histories(
     Ok(RepoHistoryScan {
         functions: reduce_commit_data_to_records(file_targets, &commit_data),
         file_scans,
+        scope_fixes: fix_dates_by(&commit_data, |_, scope| scope.into_iter().collect()),
+        file_fixes: fix_dates_by(&commit_data, |d, scope| match scope {
+            Some(_) => Vec::new(),
+            None => d.file_churn.keys().cloned().collect(),
+        }),
+        content_reverts: match content_reverts {
+            Some(options) => super::content_reverts::detect(
+                repo_path,
+                &file_targets.keys().cloned().collect(),
+                options,
+            )?
+            .into_iter()
+            .collect(),
+            None => HashMap::new(),
+        },
     })
+}
+
+/// Dates of conventional fix commits grouped by the keys `keys` derives
+/// from each commit and its fix scope.
+fn fix_dates_by<K: std::hash::Hash + Eq>(
+    commit_data: &[CommitFunctionData],
+    keys: impl Fn(&CommitFunctionData, Option<String>) -> Vec<K>,
+) -> HashMap<K, Arc<Vec<Timestamp>>> {
+    let grouped = commit_data
+        .iter()
+        .filter_map(|d| Some((d, super::activity::conventional_fix_scope(&d.message)?)))
+        .flat_map(|(d, scope)| keys(d, scope).into_iter().map(|k| (k, d.date)))
+        .fold(
+            HashMap::<K, Vec<Timestamp>>::new(),
+            |mut acc, (key, date)| {
+                acc.entry(key).or_default().push(date);
+                acc
+            },
+        );
+    grouped
+        .into_iter()
+        .map(|(key, dates)| (key, Arc::new(dates)))
+        .collect()
 }
 
 type IntroPatternTable = HashMap<PathBuf, Vec<(String, String)>>;
@@ -657,7 +721,13 @@ fn process_commit_for_function_history(
     let parent = commit.parents().next();
     let parent_tree = parent.as_ref().and_then(|p| p.tree().ok());
     let tree = commit.tree()?;
-    let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), None)?;
+    let mut diff_opts = DiffOptions::new();
+    for file in file_targets.keys() {
+        diff_opts
+            .pathspec(file.to_string_lossy().as_ref())
+            .context("Invalid Git diff path")?;
+    }
+    let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut diff_opts))?;
 
     let mut per_file_added: HashMap<PathBuf, Vec<String>> = HashMap::new();
     let mut per_file_removed: HashMap<PathBuf, Vec<String>> = HashMap::new();
@@ -773,6 +843,7 @@ fn reduce_commit_data_to_records(
                 if added != removed {
                     record.introduction_oid = Some(data.oid);
                     record.introduction_date = Some(data.date);
+                    record.introduction_message = Some(data.message.clone());
                 }
             } else if *matched && record.introduction_oid != Some(data.oid) {
                 record.modifications.push(CommitStats {
@@ -912,6 +983,7 @@ pub fn extract_authors_for_range(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use std::process::Command;
     use tempfile::TempDir;
 
@@ -972,8 +1044,8 @@ mod tests {
         let repo = Git2Repository::open(&path)?;
         let file = PathBuf::from("test.rs");
         let name = "inner::A::run";
-        let targets = HashMap::from([(file.clone(), vec![name.to_string()])]);
-        let scan = compute_repo_function_histories(&path, &targets, None)?;
+        let targets = crate::collections::map_from([(file.clone(), vec![name.to_string()])]);
+        let scan = compute_repo_function_histories(&path, &targets, None, None)?;
         let expected = get_head_oid(&path)?;
         assert_eq!(
             scan.functions[&(file.clone(), name.to_string())].introduction_oid,
@@ -987,6 +1059,16 @@ mod tests {
             &FileBlameCache::new(path.clone()),
         )?;
         assert_eq!(history.introduction_commit, Some(expected.to_string()));
+        let expected_hash = expected.to_string();
+        assert_eq!(
+            history
+                .activity
+                .commits
+                .first()
+                .map(|fact| fact.hash.as_str()),
+            Some(expected_hash.as_str()),
+            "fallback history must include the introduction commit"
+        );
         Ok(())
     }
 
@@ -995,13 +1077,16 @@ mod tests {
         use super::super::batched_function::GitPreloadPhase;
         let (_temp, path) = setup_test_repo()?;
         create_and_commit_file(&path, "test.rs", "fn work() {}", "Add work")?;
-        let targets = HashMap::from([(PathBuf::from("test.rs"), vec!["missing".to_string()])]);
+        let targets =
+            crate::collections::map_from([(PathBuf::from("test.rs"), vec!["missing".to_string()])]);
         let hide_repository = |phase, processed, _| {
             if matches!(phase, GitPreloadPhase::Commits) && processed == 0 {
                 std::fs::rename(path.join(".git"), path.join("hidden-git")).unwrap();
             }
         };
-        assert!(compute_repo_function_histories(&path, &targets, Some(&hide_repository)).is_err());
+        assert!(
+            compute_repo_function_histories(&path, &targets, Some(&hide_repository), None).is_err()
+        );
         Ok(())
     }
 
@@ -1012,7 +1097,7 @@ mod tests {
             "left::Worker::run".to_string(),
             "right::Worker::run".to_string(),
         ];
-        let targets = HashMap::from([(file.clone(), names.clone())]);
+        let targets = crate::collections::map_from([(file.clone(), names.clone())]);
         let (intro, modifications) = build_function_pattern_tables(&targets);
         for name in names {
             assert!(
