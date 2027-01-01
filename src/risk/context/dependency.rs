@@ -1,6 +1,7 @@
 use super::{AnalysisTarget, Context, ContextDetails, ContextProvider};
 use crate::collections::{HashMap, HashSet, Vector};
 use anyhow::Result;
+use foldhash::{HashMapExt, HashSetExt};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -564,6 +565,7 @@ mod tests {
                 author_count: 3,
                 total_commits: 10,
                 bug_fix_count: 1,
+                activity: Default::default(),
             },
         };
 

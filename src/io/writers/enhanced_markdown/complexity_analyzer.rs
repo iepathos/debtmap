@@ -1,6 +1,6 @@
 use crate::core::{AnalysisResults, DebtItem};
 use crate::priority::UnifiedDebtItem;
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 
 /// Categorize debt items by type
 pub fn categorize_debt(items: &[DebtItem]) -> HashMap<&'static str, Vec<&DebtItem>> {
@@ -166,7 +166,7 @@ pub fn get_top_complex_functions(results: &AnalysisResults, limit: usize) -> Vec
         .map(|m| (m.name.clone(), m.cyclomatic))
         .collect();
 
-    functions.sort_by(|a, b| b.1.cmp(&a.1));
+    functions.sort_by_key(|a| std::cmp::Reverse(a.1));
     functions.truncate(limit);
 
     functions
@@ -187,7 +187,7 @@ mod tests {
         ImpactMetrics, Location as PriorityLocation, TransitiveCoverage, UnifiedDebtItem,
         UnifiedScore,
     };
-    use std::collections::HashMap;
+    use foldhash::HashMap;
     use std::path::PathBuf;
 
     #[test]
@@ -589,6 +589,7 @@ mod tests {
         use jiff::Timestamp;
 
         let results = AnalysisResults {
+            js_facts: Default::default(),
             project_path: PathBuf::from("test_project"),
             timestamp: Timestamp::now(),
             complexity: ComplexityResults {
@@ -703,7 +704,7 @@ mod tests {
                 circular: vec![],
             },
             duplications: vec![],
-            file_contexts: std::collections::HashMap::new(),
+            file_contexts: foldhash::HashMap::new(),
         };
 
         let top_functions = get_top_complex_functions(&results, 2);

@@ -35,6 +35,7 @@ pub mod function_registry;
 pub mod go;
 pub mod io_detector;
 pub mod macro_definition_collector;
+pub mod nix;
 pub mod purity_detector;
 pub mod python;
 pub mod rust;
@@ -48,6 +49,7 @@ pub mod signature_extractor;
 pub mod solidity;
 pub mod state_field_detector;
 pub mod state_machine_pattern_detector;
+pub mod syntax_tree;
 pub mod test_detector;
 pub mod trait_implementation_tracker;
 pub mod trait_resolver;
@@ -63,6 +65,10 @@ pub trait Analyzer: Send + Sync {
     fn parse(&self, content: &str, path: std::path::PathBuf) -> Result<Ast>;
     fn analyze(&self, ast: &Ast) -> FileMetrics;
     fn language(&self) -> crate::core::Language;
+
+    /// Skip god-object analysis. Only the JS/TS analyzer does that work
+    /// during `analyze`; other languages ignore the flag.
+    fn set_detect_god_object(&mut self, _enable: bool) {}
 }
 
 pub trait FileAnalyzer {
@@ -145,6 +151,7 @@ pub fn get_analyzer(language: crate::core::Language) -> Box<dyn Analyzer> {
         (Language::Solidity, || {
             Box::new(solidity::SolidityAnalyzer::new())
         }),
+        (Language::Nix, || Box::new(nix::NixAnalyzer::new())),
     ];
 
     ANALYZER_MAP
@@ -176,6 +183,7 @@ impl Analyzer for NullAnalyzer {
 
     fn analyze(&self, _ast: &Ast) -> FileMetrics {
         FileMetrics {
+            js_facts: None,
             path: std::path::PathBuf::new(),
             language: crate::core::Language::Unknown,
             complexity: crate::core::ComplexityMetrics::default(),
@@ -224,6 +232,7 @@ mod tests {
             ("python", tree_sitter_python::LANGUAGE.into(), 15),
             ("go", tree_sitter_go::LANGUAGE.into(), 15),
             ("solidity", tree_sitter_solidity::LANGUAGE.into(), 15),
+            ("nix", tree_sitter_nix::LANGUAGE.into(), 13),
         ];
 
         for (name, language, abi) in grammars {
@@ -241,6 +250,7 @@ mod tests {
     #[test]
     fn test_apply_filters() {
         let metrics = FileMetrics {
+            js_facts: None,
             path: PathBuf::from("test.rs"),
             language: crate::core::Language::Rust,
             complexity: crate::core::ComplexityMetrics::default(),
@@ -311,6 +321,7 @@ mod tests {
         let parsers: Vec<Parser> = vec![Box::new(|_| Ok(Ast::Unknown))];
         let transformers: Vec<Transformer> = vec![Box::new(|ast| ast)];
         let calculators: Vec<Calculator> = vec![Box::new(|_| FileMetrics {
+            js_facts: None,
             path: PathBuf::from("test.rs"),
             language: crate::core::Language::Rust,
             complexity: crate::core::ComplexityMetrics::default(),
@@ -331,3 +342,4 @@ mod tests {
 }
 
 pub(crate) mod rust_resolution;
+pub use rust_resolution::index::{DEFAULT_RESOLUTION_CACHE_MB, set_resolution_cache_mb};

@@ -49,10 +49,11 @@ debtmap analyze . --format markdown --top 1 | claude "Fix this"
 - **TypeScript** — Tree-sitter parsing with TS/TSX support, type-aware patterns, and modern frontend/server syntax
 - **Go** — Tree-sitter parsing for packages, imports, functions, receiver methods, complexity, same-package calls, and advisory Go debt signals
 - **Solidity** — Tree-sitter parsing for contracts, interfaces, libraries, modifiers, imports/inheritance, and heuristic smart-contract security advisories
+- **Nix** — Tree-sitter parsing for flakes, modules, and packages, including complexity, imports, and generated Nix such as `Cargo.nix` and node2nix output
 
 ```bash
 # Analyze specific languages
-debtmap analyze . --languages rust,python,javascript,typescript,go,solidity
+debtmap analyze . --languages rust,python,javascript,typescript,go,solidity,nix
 
 # Analyze Solidity contracts only
 debtmap analyze ./contracts --languages sol
@@ -172,6 +173,35 @@ jobs:
           fail-on-violation: 'true'
 ```
 
+## Pre-commit
+
+Add Debtmap to `.pre-commit-config.yaml` to fail commits that exceed your quality gates:
+
+```yaml
+repos:
+  - repo: https://github.com/iepathos/debtmap
+    rev: <release-tag>  # first release that ships .pre-commit-hooks.yaml
+    hooks:
+      - id: debtmap
+```
+
+This runs `debtmap validate .` using the version pinned by `rev`. Configure thresholds in `.debtmap.toml` (`debtmap init`). The first install compiles Debtmap from source and needs a Rust toolchain. On Windows that build also needs Perl, because it vendors OpenSSL. Use `debtmap-system` when Perl is not installed.
+
+`debtmap-system` fails the commit if `debtmap` is not on `PATH`. It does not warn and continue. A non-zero status from `debtmap validate` fails the commit. pre-commit still runs these hooks for a commit that finishes a merge or rebase. The raw hook in the validation-gates guide (`hooks/pre-commit`) skips those states, exits 1 when `debtmap` is missing, and forwards debtmap's exit code.
+
+To use a `debtmap` binary already on your `PATH` instead of compiling from the pinned revision:
+
+```yaml
+      - id: debtmap-system
+```
+
+Override the default arguments when you need extra flags:
+
+```yaml
+      - id: debtmap
+        args: [validate, ., --max-debt-density, "30"]
+```
+
 ## Documentation
 
 **[Full Documentation](https://iepathos.github.io/debtmap/)** — guides, examples, configuration reference
@@ -186,6 +216,18 @@ Quick links:
 ## Performance Profiling
 
 Debtmap includes built-in profiling to identify performance bottlenecks.
+
+### Memory budgets
+
+`analyze` and `validate` accept cache budgets in megabytes. `0` disables that cache. Each flag also has an environment variable of the same name with a `DEBTMAP_` prefix and underscores, such as `DEBTMAP_PARSE_CACHE_MB`.
+
+| Flag | Default | Languages | What it stores |
+| --- | --- | --- | --- |
+| `--parse-cache-mb` | 64 | Rust | Source bytes whose syntax trees are kept between passes |
+| `--resolution-cache-mb` | 256 | Rust | Resolved paths and reexport expansions |
+| `--canonical-cache-mb` | 64 | Rust, Python, JavaScript, TypeScript, Go, Solidity | Successful path canonicalization |
+
+Rust is the only language that keeps syntax trees and a resolution index between passes. The parse-cache budget counts source bytes; the retained trees use more memory than that budget. Canonical paths are shared by every language debtmap analyzes.
 
 ### Built-in Timing
 
