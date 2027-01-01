@@ -20,8 +20,8 @@
 //! God objects typically break layering by depending on everything and having
 //! everything depend on them.
 
+use foldhash::{HashMap, HashMapExt, HashSet, HashSetExt};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
 
 /// Dependency between two modules
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -177,7 +177,7 @@ pub fn compute_layering_score(dependencies: &[ModuleDependency]) -> LayeringAnal
         .into_iter()
         .map(|(m, c)| (m.to_string(), c))
         .collect();
-    problematic_modules.sort_by(|a, b| b.1.cmp(&a.1));
+    problematic_modules.sort_by_key(|a| std::cmp::Reverse(a.1));
 
     LayeringAnalysis {
         score,

@@ -35,7 +35,7 @@ fn graphs_files(files: &[(&str, &str)]) -> Vec<CallGraph> {
         .collect();
     [
         direct,
-        build_call_graph_from_extracted(CallGraph::new(), &cached).0,
+        build_call_graph_from_extracted(CallGraph::new(), &cached, true, 0).0,
     ]
     .into_iter()
     .chain(source_builders::graphs(files))
@@ -50,7 +50,7 @@ fn definition(graph: &CallGraph, source: &str, marker: &str) -> FunctionId {
         + 1;
     let candidates: Vec<_> = graph
         .get_all_functions()
-        .filter(|id| id.file == PathBuf::from("src/lib.rs") && id.line == line)
+        .filter(|id| id.file == std::path::Path::new("src/lib.rs") && id.line == line)
         .collect();
     assert_eq!(candidates.len(), 1, "unique definition at {marker}");
     candidates[0].clone()

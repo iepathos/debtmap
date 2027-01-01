@@ -69,7 +69,7 @@ The `[languages]` section in your `debtmap.toml` configures language analysis.
 
 ```toml
 [languages]
-enabled = ["rust", "python", "javascript", "typescript", "go", "solidity"]
+enabled = ["rust", "python", "javascript", "typescript", "go", "solidity", "nix"]
 
 [languages.rust]
 detect_dead_code = false       # Disabled by default for Rust
@@ -93,6 +93,12 @@ detect_duplication = true
 
 [languages.go]
 detect_dead_code = true
+detect_complexity = true
+detect_duplication = true
+generated_code = "suppress_debt"
+
+[languages.nix]
+detect_dead_code = false
 detect_complexity = true
 detect_duplication = true
 generated_code = "suppress_debt"
@@ -266,10 +272,10 @@ Specify which languages to analyze with the `enabled` array:
 
 ```toml
 [languages]
-enabled = ["rust", "python", "javascript", "typescript", "go", "solidity"]
+enabled = ["rust", "python", "javascript", "typescript", "go", "solidity", "nix"]
 ```
 
-The documented and implemented user-facing language set is Rust, Python, JavaScript, TypeScript, Go, and Solidity.
+The documented and implemented user-facing language set is Rust, Python, JavaScript, TypeScript, Go, Solidity, and Nix.
 
 ## Feature Defaults
 
