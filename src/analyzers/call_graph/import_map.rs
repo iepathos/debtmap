@@ -6,7 +6,7 @@
 //! - aliased imports (use x as y)
 //! - glob imports (use module::*)
 
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::path::{Path, PathBuf};
 
 /// Tracks imports and re-exports for call resolution

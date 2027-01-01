@@ -7,6 +7,8 @@ use super::types::TrendAnalysis;
 use crate::comparison::types::{ComparisonResult, TargetComparison};
 
 use super::types::{ProjectSummary, TargetSummary, ValidationResult};
+#[cfg(test)]
+use foldhash::HashMapExt;
 
 /// Pure: Calculate composite validation score from components.
 ///
@@ -126,7 +128,7 @@ mod tests {
             status: "complete".to_string(),
             improvements: vec![],
             remaining_issues: vec![],
-            gaps: std::collections::HashMap::new(),
+            gaps: foldhash::HashMap::new(),
             target_summary: None,
             project_summary: ProjectSummary {
                 total_debt_before: 100.0,
@@ -151,7 +153,7 @@ mod tests {
             status: "incomplete".to_string(),
             improvements: vec![],
             remaining_issues: vec![],
-            gaps: std::collections::HashMap::new(),
+            gaps: foldhash::HashMap::new(),
             target_summary: None,
             project_summary: ProjectSummary {
                 total_debt_before: 100.0,

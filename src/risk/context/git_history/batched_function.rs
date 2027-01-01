@@ -7,12 +7,14 @@
 use super::blame_cache::{FileBlameCache, extract_authors_for_range};
 use super::function_level::{CommitInfo, FunctionHistory, calculate_function_history_with_authors};
 use super::git2_provider::{self, Git2Repository};
+use super::topics::TopicIndex;
+use crate::collections::DashMap;
 use crate::time_span;
 use anyhow::Result;
-use dashmap::DashMap;
+use foldhash::{HashMap, HashMapExt, HashSet};
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
@@ -77,11 +79,14 @@ impl BatchedFunctionGitHistory {
             repo.repo_path(),
             &file_names,
             progress_cb,
+            content_revert_options(),
         )?;
-        let records = scan.functions;
         let file_history = super::batched::BatchedGitHistory::from_commit_scans(&scan.file_scans);
+        let records = &scan.functions;
+        let topics = topic_index(&scan);
+        let content_reverts = (!scan.content_reverts.is_empty()).then_some(&scan.content_reverts);
 
-        let histories: DashMap<FunctionHistoryKey, FunctionHistory> = DashMap::new();
+        let histories: DashMap<FunctionHistoryKey, FunctionHistory> = DashMap::default();
         let processed_files = AtomicUsize::new(0);
         if let Some(cb) = progress_cb {
             cb(GitPreloadPhase::BlameFiles, 0, file_count);
@@ -111,12 +116,19 @@ impl BatchedFunctionGitHistory {
                         author: s.author_email.clone(),
                     })
                     .collect();
-                let history = calculate_function_history_with_authors(
-                    record.introduction_oid.map(|o| o.to_string()),
-                    record.introduction_date,
-                    &modification_commits,
-                    blame_authors,
+                let history = with_activity_context(
+                    calculate_function_history_with_authors(
+                        record.introduction_oid.map(|o| o.to_string()),
+                        record.introduction_date,
+                        record.introduction_message.as_deref(),
+                        &modification_commits,
+                        blame_authors,
+                    ),
+                    &scan,
+                    file,
                 );
+                let history = with_topic_fixes(history, record, topics.as_ref());
+                let history = with_content_reverts(history, content_reverts);
                 histories.insert(
                     FunctionHistoryKey {
                         file: file.clone(),
@@ -128,7 +140,7 @@ impl BatchedFunctionGitHistory {
 
             let done = processed_files.fetch_add(1, Ordering::Relaxed) + 1;
             if let Some(cb) = progress_cb
-                && (done % 10 == 0 || done == file_count)
+                && (done.is_multiple_of(10) || done == file_count)
             {
                 cb(GitPreloadPhase::BlameFiles, done, file_count);
             }
@@ -181,6 +193,95 @@ impl BatchedFunctionGitHistory {
     pub fn is_empty(&self) -> bool {
         self.histories.is_empty()
     }
+}
+
+/// Shares the repo-wide fix dates of the conventional-commit scopes this
+/// function's commits used, and the scope-less fix dates of its file.
+///
+/// The date lists stay in one `Arc` per scope and per file. `summarize`
+/// ignores dates outside the churn window, so a later reference time still
+/// sees them. The introduction commit is already recorded by
+/// [`calculate_function_history_with_authors`].
+fn with_activity_context(
+    mut history: FunctionHistory,
+    scan: &git2_provider::RepoHistoryScan,
+    file: &Path,
+) -> FunctionHistory {
+    let scopes: Vec<String> = history.activity.scopes().map(str::to_string).collect();
+    history.activity.scope_fixes = scopes
+        .into_iter()
+        .filter_map(|scope| {
+            let dates = Arc::clone(scan.scope_fixes.get(&scope)?);
+            Some((scope, dates))
+        })
+        .collect();
+    history.activity.file_fixes = scan
+        .file_fixes
+        .get(file)
+        .map(Arc::clone)
+        .unwrap_or_else(|| Arc::new(Vec::new()));
+    history
+}
+
+/// Topic index over recent fixes, when `[llm_editability.churn.topics]` is enabled.
+fn topic_index(scan: &git2_provider::RepoHistoryScan) -> Option<TopicIndex> {
+    let llm = crate::config::get_config().llm_editability.as_ref()?;
+    let churn = &llm.churn;
+    (llm.enabled && churn.topics.enabled).then(|| {
+        let since = jiff::Timestamp::now()
+            - jiff::SignedDuration::from_hours(i64::from(churn.window_days) * 24);
+        TopicIndex::new(&scan.file_scans, since, churn.topics.min_similarity)
+    })
+}
+
+/// Content-revert detection for the active config, or `None` when the
+/// consuming LLM features are off so no extra diffs are requested.
+fn content_revert_options() -> Option<super::content_reverts::ContentRevertOptions> {
+    let llm = crate::config::get_config().llm_editability.as_ref()?;
+    (llm.enabled && llm.churn.content_reverts).then_some(
+        super::content_reverts::ContentRevertOptions {
+            similarity: llm.churn.content_similarity,
+            since: jiff::Timestamp::now()
+                - jiff::SignedDuration::from_hours(i64::from(llm.churn.window_days) * 24),
+        },
+    )
+}
+
+/// Marks commits that restore an earlier commit's candidate-file changes as
+/// reverts of it, unless their message already names what they revert.
+fn with_content_reverts(
+    mut history: FunctionHistory,
+    content_reverts: Option<&HashMap<String, String>>,
+) -> FunctionHistory {
+    let Some(reverts) = content_reverts else {
+        return history;
+    };
+    for fact in &mut history.activity.commits {
+        if let (None, Some(target)) = (&fact.reverted_hash, reverts.get(&fact.hash)) {
+            fact.revert = true;
+            fact.reverted_hash = Some(target.clone());
+        }
+    }
+    history
+}
+
+fn with_topic_fixes(
+    mut history: FunctionHistory,
+    record: &git2_provider::FileFunctionRecord,
+    topics: Option<&TopicIndex>,
+) -> FunctionHistory {
+    let Some(topics) = topics else {
+        return history;
+    };
+    let intro = record
+        .introduction_date
+        .zip(record.introduction_message.as_deref());
+    let modifications = record
+        .modifications
+        .iter()
+        .map(|m| (m.date, m.message.as_str()));
+    history.activity.topic_fixes = topics.related_fixes(intro.into_iter().chain(modifications));
+    history
 }
 
 type FileTargetMap = HashMap<PathBuf, Vec<(String, (usize, usize))>>;
