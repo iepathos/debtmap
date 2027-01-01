@@ -230,6 +230,10 @@
         },
         "transitive_coverage": {
           "$ref": "#/$defs/ratio"
+        },
+        "crap": {
+          "type": "number",
+          "minimum": 0
         }
       }
     },
@@ -595,7 +599,8 @@
               "javascript",
               "typescript",
               "go",
-              "solidity"
+              "solidity",
+              "nix"
             ]
           },
           "uniqueItems": true

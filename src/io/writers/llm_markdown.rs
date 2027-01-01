@@ -168,7 +168,7 @@ pub mod format {
 
     /// Format coverage section (returns None if no coverage data)
     pub fn coverage(m: &FunctionMetricsOutput) -> Option<String> {
-        if m.coverage.is_none() && m.transitive_coverage.is_none() {
+        if m.coverage.is_none() && m.transitive_coverage.is_none() && m.crap.is_none() {
             return None;
         }
         let mut out = String::new();
@@ -183,6 +183,9 @@ pub mod format {
                 transitive_coverage * 100.0
             )
             .unwrap();
+        }
+        if let Some(crap) = m.crap {
+            writeln!(out, "- CRAP: {:.1}", crap).unwrap();
         }
         Some(out)
     }
@@ -1016,6 +1019,7 @@ mod tests {
                 branch_similarity: Some(0.4),
                 entropy_adjusted_cognitive: Some(24),
                 transitive_coverage: Some(0.75),
+                crap: None,
             },
             debt_type: DebtType::ComplexityHotspot {
                 cyclomatic: 25,
@@ -1565,6 +1569,137 @@ mod tests {
         assert!(
             !markdown.contains("- Type: Function"),
             "GodObject debt items must not be mislabeled as Function:\n{markdown}"
+        );
+    }
+
+    #[test]
+    fn coverage_renders_crap_without_percentages() {
+        use crate::output::unified::FunctionMetricsOutput;
+
+        let text = format::coverage(&FunctionMetricsOutput {
+            crap: Some(12.0),
+            ..FunctionMetricsOutput::default()
+        })
+        .expect("crap");
+
+        assert!(text.contains("CRAP: 12.0"), "{text}");
+    }
+
+    #[test]
+    fn markdown_writer_renders_crap_from_unified_item_with_coverage() {
+        use crate::config::get_crap_config;
+        use crate::output::unified::FunctionDebtItemOutput;
+        use crate::priority::{
+            ActionableRecommendation, DebtType, FunctionRole, ImpactMetrics, Location,
+            TransitiveCoverage, UnifiedDebtItem, UnifiedScore,
+        };
+        use crate::risk::crap::{crap_for_item, crap_score};
+        use std::path::PathBuf;
+
+        let unified = UnifiedDebtItem {
+            location: Location {
+                file: PathBuf::from("src/lib.rs"),
+                line: 42,
+                function: "risky_fn".to_string(),
+            },
+            debt_type: DebtType::ComplexityHotspot {
+                cyclomatic: 10,
+                cognitive: 12,
+            },
+            unified_score: UnifiedScore {
+                complexity_factor: 50.0,
+                coverage_factor: 50.0,
+                dependency_factor: 50.0,
+                role_multiplier: 1.0,
+                final_score: 55.0,
+                base_score: None,
+                exponential_factor: None,
+                risk_boost: None,
+                pre_adjustment_score: None,
+                adjustment_applied: None,
+                purity_factor: None,
+                refactorability_factor: None,
+                pattern_factor: None,
+                debt_adjustment: None,
+                pre_normalization_score: None,
+                structural_multiplier: Some(1.0),
+                has_coverage_data: true,
+                contextual_risk_multiplier: None,
+                pre_contextual_score: None,
+                debt_type_multiplier: None,
+                score_trace: Vec::new(),
+            },
+            function_role: FunctionRole::PureLogic,
+            recommendation: ActionableRecommendation {
+                primary_action: "Add tests".to_string(),
+                rationale: "Low coverage".to_string(),
+                implementation_steps: vec![],
+                related_items: vec![],
+                steps: None,
+                estimated_effort_hours: None,
+            },
+            expected_impact: ImpactMetrics {
+                complexity_reduction: 0.0,
+                risk_reduction: 0.0,
+                coverage_improvement: 0.5,
+                lines_reduction: 0,
+            },
+            transitive_coverage: Some(TransitiveCoverage {
+                direct: 0.5,
+                transitive: 0.75,
+                propagated_from: vec![],
+                uncovered_lines: vec![43, 44],
+            }),
+            file_context: None,
+            upstream_dependencies: 0,
+            downstream_dependencies: 0,
+            upstream_callers: vec![],
+            downstream_callees: vec![],
+            upstream_production_callers: vec![],
+            upstream_test_callers: vec![],
+            production_blast_radius: 0,
+            immediate_neighbor_count: None,
+            nesting_depth: 1,
+            function_length: 30,
+            cyclomatic_complexity: 10,
+            cognitive_complexity: 12,
+            entropy_analysis: None,
+            is_pure: None,
+            purity_confidence: None,
+            purity_level: None,
+            god_object_indicators: None,
+            tier: None,
+            function_context: None,
+            context_confidence: None,
+            contextual_recommendation: None,
+            pattern_analysis: None,
+            context_multiplier: None,
+            context_type: None,
+            language_specific: None,
+            detected_pattern: None,
+            contextual_risk: None,
+            file_line_count: None,
+            responsibility_category: None,
+            error_swallowing_count: None,
+            error_swallowing_patterns: None,
+            context_suggestion: None,
+        };
+
+        let expected_crap = crap_for_item(&unified, get_crap_config().coverage_source).unwrap();
+        let output_item = FunctionDebtItemOutput::from_function_item_with_v4(&unified, true, true);
+        assert_eq!(
+            output_item.metrics.crap,
+            Some(crate::output::unified::round_score(expected_crap))
+        );
+        assert!((crap_score(10, 0.5) - expected_crap).abs() < f64::EPSILON);
+
+        let mut buffer = Vec::new();
+        let mut writer = LlmMarkdownWriter::new(&mut buffer);
+        writer.write_function_item(&output_item).unwrap();
+        let markdown = String::from_utf8(buffer).unwrap();
+        assert!(
+            markdown.contains("CRAP:"),
+            "expected CRAP line in markdown:\n{markdown}"
         );
     }
 
