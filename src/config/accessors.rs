@@ -130,6 +130,10 @@ pub fn get_language_features(language: &crate::core::Language) -> LanguageFeatur
             .and_then(|lc| lc.solidity.clone())
             .map(|solidity| solidity.features)
             .unwrap_or_default(),
+        Language::Nix => languages_config
+            .and_then(|lc| lc.nix.clone())
+            .map(|config| config.features)
+            .unwrap_or_default(),
         Language::Unknown => LanguageFeatures::default(),
     }
 }
@@ -267,4 +271,9 @@ pub fn get_data_flow_scoring_config() -> super::scoring::DataFlowScoringConfig {
 /// Get context suggestion configuration (spec 263)
 pub fn get_context_suggestion_config() -> crate::priority::context::ContextConfig {
     get_config().context_suggestion.clone().unwrap_or_default()
+}
+
+/// Get CRAP metric configuration
+pub fn get_crap_config() -> crate::risk::crap::CrapConfig {
+    get_config().crap.clone().unwrap_or_default()
 }

@@ -1,6 +1,6 @@
 use crate::analyzers::function_registry::{FunctionSignatureRegistry, ReturnTypeInfo};
 use crate::analyzers::type_registry::GlobalTypeRegistry;
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 use std::path::PathBuf;
 use std::sync::Arc;
 use syn::{
@@ -665,10 +665,10 @@ mod tests {
         assert_eq!(result, Some(("MyType".to_string(), "new".to_string())));
 
         // Test nested module path
-        let result = TypeTracker::parse_function_path("std::collections::HashMap::new");
+        let result = TypeTracker::parse_function_path("foldhash::HashMap::new");
         assert_eq!(
             result,
-            Some(("std::collections::HashMap".to_string(), "new".to_string()))
+            Some(("foldhash::HashMap".to_string(), "new".to_string()))
         );
 
         // Test single name (no ::)
@@ -981,9 +981,9 @@ mod tests {
     #[test]
     fn test_extract_type_from_type_path() {
         // Test path type
-        let ty: syn::Type = syn::parse_str("std::collections::HashMap").unwrap();
+        let ty: syn::Type = syn::parse_str("foldhash::HashMap").unwrap();
         let result = extract_type_from_type(&ty);
-        assert_eq!(result.type_name, "std::collections::HashMap");
+        assert_eq!(result.type_name, "foldhash::HashMap");
         assert_eq!(result.source, TypeSource::Annotation);
     }
 

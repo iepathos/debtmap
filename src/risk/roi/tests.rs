@@ -7,6 +7,7 @@ use crate::risk::priority::{ModuleType, TestTarget};
 use crate::risk::roi::effort::{AdvancedEffortModel, ComplexityLevel};
 use crate::risk::roi::learning::{ROIActual, ROIPrediction};
 use crate::risk::roi::reduction::AdvancedRiskReductionModel;
+use foldhash::HashMapExt;
 use jiff::Timestamp;
 use std::path::PathBuf;
 

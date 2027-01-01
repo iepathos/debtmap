@@ -3,7 +3,8 @@
 use crate::core::Language;
 use crate::extraction::{ExtractedFileData, ExtractedFunctionData};
 use crate::priority::call_graph::{CallGraph, FunctionId};
-use std::collections::{HashMap, HashSet};
+use foldhash::{HashMap, HashMapExt, HashSet};
+use rayon::prelude::*;
 use std::path::PathBuf;
 
 #[path = "cached_enhancement.rs"]
@@ -14,18 +15,37 @@ pub(crate) use enhancement::EnhancedExtraction;
 pub(crate) fn extract(
     extracted: &HashMap<PathBuf, ExtractedFileData>,
 ) -> (CallGraph, HashSet<PathBuf>) {
-    let result = extract_with_enhancement(extracted);
+    let result = extract_with_enhancement(extracted, true, 0);
     (result.graph, result.available)
 }
 
+/// `parallel` is the unified-pipeline `--no-parallel` switch. `jobs` is the
+/// requested worker count; `0` means the current Rayon pool size.
 pub(crate) fn extract_with_enhancement(
     extracted: &HashMap<PathBuf, ExtractedFileData>,
+    parallel: bool,
+    jobs: usize,
 ) -> EnhancedExtraction {
     let mut builder = crate::analysis::call_graph::RustCallGraphBuilder::new();
-    let (graph, available) =
-        super::workspace::extract_sources(&source_snapshots(extracted), |batch| {
-            enhancement::collect(&mut builder, batch);
-        });
+    let workers = if parallel {
+        if jobs == 0 {
+            rayon::current_num_threads()
+        } else {
+            jobs
+        }
+    } else {
+        1
+    };
+    let (graph, available, enhancements) = super::workspace::extract_sources(
+        &source_snapshots(extracted),
+        workers,
+        builder.config(),
+        |_| {},
+    );
+    for facts in enhancements {
+        builder.apply_file_enhancements(facts);
+    }
+    let available = available.into_iter().collect();
     enhancement::finish(builder, remap_graph(graph, extracted), available)
 }
 
@@ -45,13 +65,14 @@ fn source_snapshots(extracted: &HashMap<PathBuf, ExtractedFileData>) -> Vec<(Pat
 
 fn remap_graph(graph: CallGraph, extracted: &HashMap<PathBuf, ExtractedFileData>) -> CallGraph {
     let counts = legacy_source_counts(&graph);
-    let functions: HashMap<_, _> = graph
-        .get_all_functions()
-        .map(|id| (id.clone(), extracted_function(id, extracted, &counts)))
+    let ids: Vec<_> = graph.get_all_functions().collect();
+    let functions: HashMap<_, _> = ids
+        .par_iter()
+        .map(|id| ((*id).clone(), extracted_function(id, extracted, &counts)))
         .collect();
-    let identities: HashMap<_, _> = graph
-        .get_all_functions()
-        .map(|id| (id.clone(), extracted_identity(id, functions[id])))
+    let identities: HashMap<_, _> = ids
+        .par_iter()
+        .map(|id| ((*id).clone(), extracted_identity(id, functions[*id])))
         .collect();
     let identity = |id: &FunctionId| identities.get(id).cloned().unwrap_or_else(|| id.clone());
     let mut remapped = CallGraph::new();
@@ -78,6 +99,7 @@ fn remap_graph(graph: CallGraph, extracted: &HashMap<PathBuf, ExtractedFileData>
     for (id, assessment) in graph.effect_assessments() {
         remapped.record_effect_assessment(identity(id), assessment.remap_identities(identity));
     }
+    crate::utils::drop_in_background(graph);
     remapped
 }
 
@@ -192,7 +214,7 @@ mod tests {
                 .iter()
                 .any(|function| function.qualified_name == "Wrapper::get")
         );
-        let extracted = HashMap::from([(path.clone(), data.clone())]);
+        let extracted = crate::collections::map_from([(path.clone(), data.clone())]);
         let (graph, available) = extract(&extracted);
         assert!(available.contains(&path));
         assert_eq!(graph.node_count(), data.functions.len());
@@ -223,5 +245,17 @@ mod tests {
         );
         assert!(graph.nodes[&caller].roles.is_public_api);
         assert!(graph.uncertain_calls().next().is_none());
+    }
+
+    #[test]
+    fn no_parallel_resolves_on_one_worker() {
+        let source = "pub fn helper() {}\npub fn caller() { helper(); }\n";
+        let path = PathBuf::from("src/lib.rs");
+        let data = UnifiedFileExtractor::extract(&path, source).expect("fixture parses");
+        let extracted = crate::collections::map_from([(path, data)]);
+        let serial = extract_with_enhancement(&extracted, false, 8);
+        let parallel = extract_with_enhancement(&extracted, true, 0);
+        assert_eq!(serial.graph.node_count(), parallel.graph.node_count());
+        assert_eq!(serial.available, parallel.available);
     }
 }
